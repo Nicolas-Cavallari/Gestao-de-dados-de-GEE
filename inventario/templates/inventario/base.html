@@ -1,0 +1,71 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Ecorganiza{% endblock %}</title>
+  <link rel="icon" href="{% static 'inventario/favicon.png' %}" type="image/png">
+  <link rel="stylesheet" href="{% static 'inventario/portal.css' %}">
+  <script src="{% static 'inventario/portal.js' %}" defer></script>
+</head>
+<body>
+  <a class="skip" href="#principal">Ir para o conteúdo</a>
+  {% if user.is_authenticated %}
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Menu principal">
+      <a class="brand" href="{% url 'inicio' %}"><span class="brand-mark" aria-hidden="true"></span><span>Ecorganiza</span></a>
+      <div class="company"><span class="company-icon" aria-hidden="true">{{ user.empresa.nome|slice:":1"|upper }}</span><span>{{ user.empresa.nome }}</span></div>
+      <nav class="nav">
+        {% if inventario %}
+        <a href="{% url 'painel' inventario.id %}" {% if navegacao == 'painel' %}aria-current="page"{% endif %}><span class="nav-icon icon-grid" aria-hidden="true"></span>Visão geral</a>
+        <a href="{% url 'pendencias' inventario.id %}" {% if navegacao == 'pendencias' %}aria-current="page"{% endif %}><span class="nav-icon icon-alert" aria-hidden="true">!</span>Pendências</a>
+        <a href="{% url 'matriz' inventario.id %}" {% if navegacao == 'matriz' %}aria-current="page"{% endif %}><span class="nav-icon icon-calendar" aria-hidden="true"></span>Matriz de coleta</a>
+        <a href="{% url 'importacoes' inventario.id %}" {% if navegacao == 'importacoes' %}aria-current="page"{% endif %}><span class="nav-icon icon-file" aria-hidden="true"></span>Importações</a>
+        {% else %}
+        <a href="{% url 'inicio' %}" {% if navegacao == 'painel' %}aria-current="page"{% endif %}><span class="nav-icon icon-grid" aria-hidden="true"></span>Visão geral</a>
+        {% if user.administra %}
+        <a href="{% url 'configurar' %}" {% if navegacao == 'importacoes' %}aria-current="page"{% endif %}><span class="nav-icon icon-file" aria-hidden="true"></span>Importações</a>
+        {% endif %}
+        {% endif %}
+        {% if user.administra %}
+        <a href="{% url 'usuarios' %}" {% if navegacao == 'usuarios' %}aria-current="page"{% endif %}><span class="nav-icon icon-user" aria-hidden="true"></span>Usuários</a>
+        {% endif %}
+      </nav>
+      <div class="account">
+        <div class="avatar" aria-hidden="true">{{ user.first_name|default:user.username|slice:":1"|upper }}</div>
+        <div class="account-info"><strong>{{ user.first_name|default:user.username }}</strong><span>{{ user.get_perfil_display }}</span></div>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="logout">Sair</button>
+        </form>
+      </div>
+    </aside>
+    <div class="workspace-main">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>{% if navegacao == 'usuarios' %}Empresa{% else %}Inventários{% endif %}</span><span class="crumb-separator" aria-hidden="true"></span><strong>{% block trilha %}Visão geral{% endblock %}</strong></div>
+        <div class="contexto-topo">
+          {% if inventario.demonstracao %}<span class="demo-label">Demonstração</span>{% endif %}
+          {% if inventario.inferido %}<span class="demo-label">Matriz observada</span>{% endif %}
+          {% if lista_inventarios %}
+          <details class="inventory-picker">
+            <summary>{% if inventario %}{{ inventario.nome }}{% else %}Selecionar inventário{% endif %}<span class="chevron" aria-hidden="true"></span></summary>
+            <ul>
+              {% for opcao in lista_inventarios %}<li><a href="{% url 'painel' opcao.id %}" {% if opcao.id == inventario.id %}aria-current="true"{% endif %}>{{ opcao.nome }}</a></li>{% endfor %}
+              {% if user.administra %}<li><a href="{% url 'configurar' %}">Novo inventário</a></li>{% endif %}
+            </ul>
+          </details>
+          {% endif %}
+        </div>
+      </header>
+      <main class="content" id="principal">
+        {% if messages %}<div class="mensagens" role="status">{% for message in messages %}<p class="mensagem {{ message.tags }}">{{ message }}</p>{% endfor %}</div>{% endif %}
+        {% block conteudo %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  {% else %}
+  <main id="principal" class="content">{% block erro_publico %}{% endblock %}</main>
+  {% endif %}
+</body>
+</html>

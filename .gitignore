@@ -49,3 +49,13 @@ desktop.ini
 *.njsproj
 *.sln
 *.sw?
+
+# Python e dados privados
+.venv/
+__pycache__/
+*.py[cod]
+var/
+staticfiles/
+*.sqlite3*
+.env.*
+!.env.example

@@ -1,0 +1,41 @@
+{% extends "inventario/base.html" %}
+{% block titulo %}Usuários · Ecorganiza{% endblock %}
+{% block trilha %}Usuários{% endblock %}
+{% block conteudo %}
+<div class="page-head"><div><h1>Usuários</h1><p>{{ user.empresa.nome }}</p></div></div>
+<div class="usuarios-layout">
+  <section class="card dados">
+    <div class="card-head dados-head"><h2>Cadastrar colaborador</h2></div>
+    <form class="filtros form-usuario" method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for campo in form %}
+      <div class="campo">
+        {{ campo.label_tag }}
+        {{ campo }}
+        {% if campo.help_text %}<small id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>{% endif %}
+        {{ campo.errors }}
+      </div>
+      {% endfor %}
+      <button class="botao primario" type="submit">Criar colaborador</button>
+    </form>
+  </section>
+  <section class="card dados">
+    <div class="card-head dados-head"><h2>Contas da empresa</h2></div>
+    <div class="tabela-rolagem" tabindex="0" role="region" aria-label="Contas da empresa">
+      <table class="tabela tabela-usuarios">
+        <thead><tr><th>Usuário</th><th>Perfil</th><th>Situação</th></tr></thead>
+        <tbody>
+          {% for conta in contas %}
+          <tr>
+            <td><strong>{{ conta.username }}</strong>{% if conta.first_name %}<small>{{ conta.first_name }}</small>{% endif %}</td>
+            <td>{{ conta.get_perfil_display }}</td>
+            <td>{% if conta.is_active %}<span class="badge aprovado">Ativo</span>{% else %}<span class="badge aguardando">Bloqueado</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

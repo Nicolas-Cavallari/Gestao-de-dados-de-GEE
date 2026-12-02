@@ -1,0 +1,22 @@
+<form method="get" class="filtros" aria-label="Filtrar registros">
+  <div class="filtros-principais">
+    {% for campo in filtros %}
+      {% if campo.name == 'q' or campo.name == 'unidade' or campo.name == 'fonte' or campo.name == 'periodo' or campo.name == 'situacao' %}
+      <div class="campo">{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <div class="filtros-rodape">
+    <details class="filtros-avancados" {% if filtros.departamento.value or filtros.remetente.value or filtros.qualidade.value %}open{% endif %}>
+      <summary>Mais filtros<span class="chevron" aria-hidden="true"></span></summary>
+      <div class="filtros-secundarios">
+        {% for campo in filtros %}
+          {% if campo.name == 'departamento' or campo.name == 'remetente' or campo.name == 'qualidade' %}
+          <div class="campo">{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </details>
+    <div class="filtros-acoes"><a class="botao texto" href="{{ request.path }}">Limpar</a><button class="botao primario" type="submit">Aplicar filtros</button></div>
+  </div>
+</form>

@@ -1,0 +1,90 @@
+{% extends "inventario/base.html" %}
+{% load gee %}
+{% block titulo %}Detalhe do registro · Ecorganiza{% endblock %}
+{% block trilha %}Detalhe do registro{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div>
+    {% if item %}<h1>{{ item.regra.fonte }}</h1><p>{{ item.regra.unidade }} · {{ item.periodo|competencia }}{% if item.regra.ativo %} · {{ item.regra.ativo }}{% endif %}</p>
+    {% else %}<h1>Registro fora da matriz</h1><p>Confira o cadastro e a linha de origem.</p>{% endif %}
+  </div>
+  <div class="acoes"><a class="botao secundario" href="{% url 'painel' inventario.id %}">Voltar ao painel</a>{% if user.administra %}<a class="botao primario" href="{% url 'baixar' inventario.id 'revisao' %}">Baixar modelo de revisão</a>{% endif %}</div>
+</div>
+{% if item %}
+<section class="card item-contexto">
+  <span class="badge {{ item.situacao }}">{{ item.get_situacao_display }}</span>
+  <dl>
+    <div><dt>Unidade padrão</dt><dd>{{ item.regra.medida }}</dd></div>
+    <div><dt>Escopo preliminar</dt><dd>{{ item.regra.escopo|default:"A confirmar" }}</dd></div>
+    <div><dt>Documento previsto</dt><dd>{{ item.regra.evidencia|default:"A definir" }}</dd></div>
+    {% if item.regra.justificativa %}<div><dt>Aplicabilidade</dt><dd>{{ item.regra.justificativa }}</dd></div>{% endif %}
+    {% for atribuicao in atribuicoes %}<div><dt>{{ atribuicao.papel|capfirst }}</dt><dd>{{ atribuicao.pessoa }}</dd></div>{% endfor %}
+  </dl>
+</section>
+{% endif %}
+{% for registro in pagina %}
+{% with dados=registro|metadados %}
+<section class="card detalhe-registro">
+  <div class="card-head">
+    <div><h2>Registro {{ registro.id_original|default:registro.linha }}</h2><p>{{ registro.lote.nome }} · {{ registro.aba }}, linha {{ registro.linha }}{% if registro.campos.leitura.colunas.quantidade %}, coluna {{ registro.campos.leitura.colunas.quantidade }}{% endif %} · versão {{ registro.lote.versao }}</p></div>
+    {% if registro.arquivado %}<span class="badge aguardando">Arquivado</span>{% endif %}
+  </div>
+  <div class="detalhe-valores">
+    <div><span>Valor original</span><strong>{% if "quantidade_original" in registro.campos.leitura %}{{ registro.campos.leitura.quantidade_original|numero }} {{ registro.campos.leitura.medida_original|default:"" }}{% else %}{{ registro.campos.dados.quantidade|numero }} {{ registro.campos.dados.medida|default:"" }}{% endif %}</strong></div>
+    <div><span>Valor padronizado</span><strong>{{ registro.quantidade|numero }} {{ registro.medida }}</strong>{% if registro.fator and registro.fator != "1" %}<small>Conversão R06 · fator {{ registro.fator|numero }}</small>{% endif %}</div>
+  </div>
+  <dl class="metadados">
+    <div><dt>Remetente</dt><dd>{{ registro.remetente|default:"—" }}</dd></div>
+    <div><dt>Canal</dt><dd>{{ registro.canal|default:"—" }}</dd></div>
+    <div><dt>Recebido em</dt><dd>{{ registro.recebido_em|date:"d/m/Y"|default:"—" }}</dd></div>
+    <div><dt>Nível de evidência</dt><dd>{{ registro.qualidade|default:"—" }}</dd></div>
+    <div>
+      <dt>Referência documental</dt>
+      <dd>
+        {% if dados.evidencia %}
+          {{ dados.evidencia }}
+        {% elif dados.ordem_servico %}
+          {{ dados.ordem_servico }}
+        {% else %}
+          —
+        {% endif %}
+      </dd>
+    </div>
+    <div><dt>Tipo de valor</dt><dd>{% if registro.tipo_valor == "nao_aplicavel" %}Não se aplica{% else %}{{ registro.tipo_valor|default:"—"|capfirst }}{% endif %}</dd></div>
+    {% if dados.ordem_servico %}<div><dt>Ordem de serviço</dt><dd>{{ dados.ordem_servico }}</dd></div>{% endif %}
+    {% if dados.equipamento_servico %}<div><dt>Equipamento da OS</dt><dd>{{ dados.equipamento_servico }}</dd></div>{% endif %}
+    {% if dados.gas %}<div><dt>Tipo de refrigerante</dt><dd>{{ dados.gas }}</dd></div>{% endif %}
+    {% if dados.metodo_estimativa %}<div><dt>Método de estimativa</dt><dd>{{ dados.metodo_estimativa }}</dd></div>{% endif %}
+  </dl>
+  {% if dados.observacao %}<p class="observacao">{{ dados.observacao }}</p>{% endif %}
+  <p class="registro-chave">Chave para revisão <code>{{ registro.id }}</code></p>
+  <details class="campos-originais">
+    <summary>Células da planilha original</summary>
+    <dl class="metadados">{% for nome, valor in registro.original %}<div><dt>{{ nome }}</dt><dd>{{ valor }}</dd></div>{% endfor %}</dl>
+  </details>
+</section>
+{% endwith %}
+{% empty %}
+<section class="card estado-vazio compacto"><h2>Nenhuma linha recebida</h2><p>O item permanece na matriz de coleta para acompanhamento.</p></section>
+{% endfor %}
+{% include "inventario/paginacao.html" %}
+<section class="card dados">
+  <div class="card-head dados-head"><div><h2>Ocorrências do item</h2><p>Regras aplicadas e tratamentos registrados</p></div></div>
+  <div class="achados-lista">{% for achado in achados %}
+    <article class="achado">
+      <div class="achado-titulo"><span class="codigo">{{ achado.codigo }}</span><h3>{{ achado.titulo }}</h3>{% if achado.encerrado_em %}<span class="badge aguardando">Encerrado</span>{% endif %}</div>
+      <p>{{ achado.descricao }}</p>
+      {% if achado.tratamento %}<p class="tratamento">{{ achado.tratamento }}</p>{% endif %}
+      {% if achado.acao and not achado.encerrado_em %}<p class="proxima-acao">{{ achado.acao }}</p>{% endif %}
+    </article>
+  {% empty %}<p class="tabela-vazia">Nenhuma ocorrência vinculada.</p>{% endfor %}</div>
+</section>
+{% if decisoes %}
+<section class="card dados">
+  <div class="card-head dados-head"><h2>Histórico de revisão</h2></div>
+  <div class="achados-lista">{% for decisao in decisoes %}
+    <article class="achado"><div class="achado-titulo"><h3>{{ decisao.acao|capfirst }}</h3></div><p>{{ decisao.motivo }}</p><small>{% if decisao.automatica %}Sistema{% else %}{{ decisao.lote.usuario.username }}{% endif %} · {{ decisao.lote.criado_em|date:"d/m/Y H:i" }} · versão {{ decisao.lote.versao }}</small></article>
+  {% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "inventario/base.html" %}
+{% block titulo %}Página indisponível · Ecorganiza{% endblock %}
+{% block conteudo %}
+<section class="card estado-vazio"><h1>Página indisponível</h1><p>Confira o endereço ou abra o inventário pelo portal.</p><a class="botao primario" href="{% url 'inicio' %}">Voltar ao portal</a></section>
+{% endblock %}
+{% block erro_publico %}
+<section class="card estado-vazio"><h1>Página indisponível</h1><a class="botao primario" href="{% url 'login' %}">Entrar</a></section>
+{% endblock %}

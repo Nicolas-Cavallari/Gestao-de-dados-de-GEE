@@ -1,0 +1,26 @@
+<form class="form-envio" method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <input type="hidden" name="tipo" value="{{ tipo }}">
+  <div class="seletor-arquivo">
+    {{ form.arquivo.label_tag }}
+    {{ form.arquivo }}
+    <small>{% if tipo == "coleta" %}.xlsx ou .csv{% else %}.xlsx{% endif %} · Até 4 MiB</small>
+  </div>
+  {{ form.arquivo.errors }}
+  <button class="botao primario" type="submit">{{ submit }}</button>
+  {% if tipo == "coleta" %}
+  <details class="ajuste-leitura" {% if form.errors %}open{% endif %}>
+    <summary>Ajustar leitura <span class="chevron" aria-hidden="true"></span></summary>
+    <p>Preencha apenas o que falta identificar. Para indicar colunas, use letras como A, B ou C.</p>
+    {% for campo in form %}
+      {% if campo.name != "arquivo" %}
+      <div class="campo">
+        {{ campo.label_tag }}{{ campo }}
+        {% if campo.help_text %}<small id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>{% endif %}
+        {{ campo.errors }}
+      </div>
+      {% endif %}
+    {% endfor %}
+  </details>
+  {% endif %}
+</form>

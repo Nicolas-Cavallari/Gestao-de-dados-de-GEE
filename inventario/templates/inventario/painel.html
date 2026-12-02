@@ -1,0 +1,73 @@
+{% extends "inventario/base.html" %}
+{% load gee %}
+{% block titulo %}Visão geral · Ecorganiza{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div><h1>Visão geral do inventário</h1><p>{% if inventario.inferido and not esperados %}Período a confirmar{% else %}{{ inventario|intervalo }}{% endif %} <span class="separador" aria-hidden="true">·</span> {{ inventario.empresa.nome }}</p></div>
+  <div class="acoes">
+    {% if user.administra %}<a href="{% url 'importacoes' inventario.id %}#enviar-dados" class="botao secundario"><span class="action-icon icon-upload" aria-hidden="true"></span>Importar planilha</a>{% endif %}
+    <a href="{% url 'baixar' inventario.id 'organizado' %}" class="botao primario"><span class="action-icon icon-download" aria-hidden="true"></span>Exportar planilha</a>
+  </div>
+</div>
+
+<div class="indicadores" aria-label="Resumo do inventário">
+  <section class="card indicador"><div class="indicador-topo"><h2>{% if inventario.inferido %}Itens identificados{% else %}Itens esperados{% endif %}</h2><span aria-hidden="true" class="ind-icone neutro"><span class="nav-icon icon-grid"></span></span></div><strong>{{ esperados|numero }}</strong><p>{% if inventario.inferido %}Combinações nos arquivos{% else %}Combinações aplicáveis{% endif %}</p></section>
+  <section class="card indicador"><div class="indicador-topo"><h2>Itens sem bloqueio</h2><span aria-hidden="true" class="ind-icone verde">✓</span></div><strong>{{ prontos|numero }}</strong><p>{{ completude }}% dos {% if inventario.inferido %}identificados{% else %}esperados{% endif %} · {{ aprovados }} aprovados</p></section>
+  <section class="card indicador"><div class="indicador-topo"><h2>Pendências na matriz</h2><span aria-hidden="true" class="ind-icone ambar">!</span></div><strong>{{ pendentes|numero }}</strong><p>{% if not inventario.inferido %}{{ faltantes }} sem envio{% endif %}{% if quarentena %}{% if not inventario.inferido %} · {% endif %}<a href="{% url 'pendencias' inventario.id %}">{{ quarentena }} linhas fora da matriz</a>{% elif inventario.inferido %}{{ aprovados }} aprovados{% endif %}</p></section>
+  <section class="card indicador"><div class="indicador-topo"><h2>Linhas recebidas</h2><span aria-hidden="true" class="ind-icone azul"><span class="nav-icon icon-file"></span></span></div><strong>{{ recebidos|numero }}</strong><p>Inclui duplicidades e versões</p></section>
+</div>
+
+<div class="visao-qualidade">
+  <section class="card grafico-card">
+    <div class="card-head">
+      <div><h2>Qualidade por mês</h2><p>{% if inventario.inferido %}Itens identificados{% else %}Itens esperados{% endif %} conforme os filtros</p></div>
+    </div>
+    <div class="grafico-legenda"><span><i class="indicador-cor verde"></i>Sem bloqueio</span><span><i class="indicador-cor ambar"></i>Pendente</span><span><i class="indicador-cor cinza"></i>Aguardando</span></div>
+    {{ grafico|json_script:"serie-mensal" }}
+    <div class="grafico-area" id="grafico-qualidade">
+      <canvas aria-hidden="true"></canvas>
+      <table class="sr-only">
+        <caption>Qualidade dos dados por mês</caption>
+        <thead><tr><th>Mês</th><th>Sem bloqueio</th><th>Pendências</th><th>Aguardando</th></tr></thead>
+        <tbody>{% for ponto in grafico %}<tr><th>{{ ponto.mes }}</th><td>{{ ponto.verificados }}</td><td>{{ ponto.pendencias }}</td><td>{{ ponto.aguardando }}</td></tr>{% endfor %}</tbody>
+      </table>
+      <noscript><p>Consulte os totais do mês com os filtros ou na matriz de coleta.</p></noscript>
+    </div>
+  </section>
+  <section class="card diagnostico">
+    <div class="card-head"><div><h2>Pendências por regra</h2><p>Principais ocorrências em aberto</p></div></div>
+    <ul class="regra-lista">
+      {% for regra in regras_pendentes %}
+      <li><a href="{% url 'pendencias' inventario.id %}?q={{ regra.codigo }}"><span class="codigo">{{ regra.codigo }}</span><span>{{ regra.titulo }}</span><strong>{{ regra.total }}</strong></a></li>
+      {% empty %}<li class="diagnostico-vazio">Nenhuma ocorrência com ação pendente.</li>{% endfor %}
+    </ul>
+    <a href="{% url 'pendencias' inventario.id %}" class="link-comum">Ver relatório completo</a>
+  </section>
+</div>
+
+<section class="card dados">
+  <div class="card-head dados-head"><div><h2>Registros do inventário</h2><p>{{ pagina.paginator.count }} itens no recorte{% if inventario.analisado_em %} · Analisado em {{ inventario.analisado_em|date:"d/m/Y" }}{% endif %}</p></div>
+    <a href="{% url 'baixar' inventario.id 'aprovados' %}" class="botao secundario pequeno">Baixar dados aprovados</a>
+  </div>
+  {% include "inventario/filtros.html" %}
+  <div class="tabela-rolagem" tabindex="0" role="region" aria-label="Registros do inventário">
+    <table class="tabela tabela-registros">
+      <thead><tr><th>Mês</th><th>Unidade</th><th>Fonte</th><th>Quantidade padrão</th><th>Evidência</th><th>Situação</th><th><span class="sr-only">Detalhes</span></th></tr></thead>
+      <tbody>
+        {% for linha in tabela %}
+        <tr>
+          <td class="dado-fixo">{{ linha.item.periodo|competencia }}</td>
+          <td class="nome-unidade">{{ linha.item.regra.unidade }}</td>
+          <td>{{ linha.item.regra.fonte }}{% if linha.item.regra.ativo %}<small>{{ linha.item.regra.ativo }}</small>{% endif %}</td>
+          <td class="dado-fixo">{% if linha.registro.quantidade %}{{ linha.registro.quantidade|numero }} {{ linha.registro.medida }}{% else %}—{% endif %}</td>
+          <td>{% if linha.registro.qualidade %}<span class="qualidade">{{ linha.registro.qualidade }}</span>{% else %}—{% endif %}</td>
+          <td><span class="badge {{ linha.item.situacao }}">{{ linha.item.get_situacao_display }}</span></td>
+          <td><a class="link-comum" href="{% url 'detalhe_item' inventario.id linha.item.id %}">Detalhes</a></td>
+        </tr>
+        {% empty %}<tr><td colspan="7" class="tabela-vazia">Nenhum item para os filtros selecionados.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "inventario/paginacao.html" %}
+</section>
+{% endblock %}

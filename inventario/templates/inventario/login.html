@@ -1,0 +1,40 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · Ecorganiza</title>
+  <link rel="icon" href="{% static 'inventario/favicon.png' %}" type="image/png">
+  <link rel="stylesheet" href="{% static 'inventario/portal.css' %}">
+</head>
+<body class="login-page">
+  <div class="login-layout">
+    <section class="login-visual" aria-label="Ecorganiza">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Ecorganiza</span></div>
+      <div>
+        <p class="login-contexto">GESTÃO DE DADOS DE GEE</p>
+        <h1>Dados ambientais com rastreabilidade.</h1>
+        <p>Organize registros de atividade e acompanhe a qualidade dos dados do seu inventário.</p>
+      </div>
+      <div class="login-art" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    </section>
+    <main class="login-conteudo">
+      <div class="login-formulario">
+        <div class="login-titulo"><span class="login-selo" aria-hidden="true"><i></i></span><h2>Entrar no portal</h2><p>Acesse o inventário da sua empresa.</p></div>
+        {% if limite_login %}<p class="mensagem erro" role="alert">{{ limite_login }}</p>{% endif %}
+        {% if form.non_field_errors %}<div class="mensagem erro" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <form method="post">
+          {% csrf_token %}
+          {% for campo in form %}
+          <div class="login-campo">{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>
+          {% endfor %}
+          {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+          <button type="submit" class="botao primario login-botao">Entrar</button>
+        </form>
+        <p class="login-rodape">O acesso é concedido pelo administrador da sua empresa.</p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

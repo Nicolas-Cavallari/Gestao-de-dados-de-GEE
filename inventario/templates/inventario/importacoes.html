@@ -1,0 +1,44 @@
+{% extends "inventario/base.html" %}
+{% block titulo %}Importações · Ecorganiza{% endblock %}
+{% block trilha %}Importações{% endblock %}
+{% block conteudo %}
+<div class="page-head"><div><h1>{% if inventario %}Importações{% else %}Importar planilha{% endif %}</h1>
+  <p>{% if user.administra %}Use a planilha que sua empresa já preenche.{% else %}Acompanhe os arquivos que deram origem aos dados deste inventário.{% endif %}</p>
+</div></div>
+{% if user.administra %}
+<div class="envios">
+  <section class="card envio" id="enviar-dados">
+    <div class="envio-titulo"><span class="ind-icone verde"><span class="action-icon icon-upload" aria-hidden="true"></span></span><h2>Dados de atividade</h2></div>
+    <p>O portal identifica as colunas e registra o que precisa de conferência. IDs são opcionais.</p>
+    {% include "inventario/envio.html" with form=formularios.coleta tipo="coleta" submit="Importar dados" %}
+  </section>
+  {% if inventario %}
+  <section class="card envio">
+    <div class="envio-titulo"><span class="ind-icone ambar">✓</span><h2>Decisões de revisão</h2></div>
+    <p>Registre justificativas, confirme documentos e aprove itens com o modelo da versão atual.</p>
+    <a class="link-comum" href="{% url 'baixar' inventario.id 'revisao' %}">Baixar modelo de revisão</a>
+    {% include "inventario/envio.html" with form=formularios.revisao tipo="revisao" submit="Importar revisão" %}
+  </section>
+  {% endif %}
+  <section class="card envio">
+    <details class="configuracao-opcional" {% if formularios.configuracao.errors %}open{% endif %}>
+      <summary>Matriz de coleta planejada</summary>
+      <p>Opcional. Defina o que precisa ser recebido para acompanhar faltas e prazos.</p>
+      <a class="link-comum" href="{% url 'modelo_configuracao' %}">Baixar modelo de configuração</a>
+      {% include "inventario/envio.html" with form=formularios.configuracao tipo="configuracao" submit="Criar inventário" %}
+    </details>
+  </section>
+</div>
+{% endif %}
+{% if inventario %}
+<section class="card dados">
+  <div class="card-head dados-head"><div><h2>Histórico de importações</h2><p>Arquivos recebidos, autores e versões do inventário</p></div></div>
+  <div class="tabela-rolagem" tabindex="0" role="region" aria-label="Histórico de importações">
+    <table class="tabela"><thead><tr><th>Versão</th><th>Arquivo</th><th>Tipo</th><th>Linhas</th><th>Enviado por</th><th>Data e hora</th></tr></thead>
+    <tbody>{% for lote in lotes %}
+      <tr><td>{{ lote.versao }}</td><td><strong>{{ lote.nome }}</strong><details class="hash"><summary>SHA-256</summary><code>{{ lote.sha256 }}</code></details></td><td>{{ lote.get_tipo_display }}</td><td>{{ lote.linhas }}</td><td>{{ lote.usuario.username }}</td><td class="dado-fixo">{{ lote.criado_em|date:"d/m/Y H:i" }}</td></tr>
+    {% empty %}<tr><td colspan="6" class="tabela-vazia">Nenhuma importação registrada.</td></tr>{% endfor %}</tbody></table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
