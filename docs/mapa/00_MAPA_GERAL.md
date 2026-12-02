@@ -14,6 +14,7 @@
 | [01_SISTEMA_E_DADOS.md](01_SISTEMA_E_DADOS.md) | Telas, modelo de dados, configuração por empresa, importar/exportar planilha, regras de validação, portão do cálculo | Informática (+ Meio Ambiente nas regras) |
 | [02_DIAGNOSTICO_PLANILHA.md](02_DIAGNOSTICO_PLANILHA.md) | Tudo o que a planilha do kit tem de errado/estranho e **o que o sistema deve apontar ao importá-la** (gabarito do protótipo) | Todos |
 | [03_PESQUISAS_PENDENTES.md](03_PESQUISAS_PENDENTES.md) | Resultado das pesquisas (fatores, GWP, métodos, selos, técnica) com fontes, e o que ainda falta confirmar | Meio Ambiente (+ Informática) |
+| [prototipo/LEIAME.md](../../prototipo/LEIAME.md) | **O protótipo Ecorganiza**: como abrir, roteiro da demo, teste e onde mexer | Todos |
 
 ---
 
@@ -61,7 +62,7 @@ Calculados a partir da coluna "Recebido em" (detalhes em [02 §3](02_DIAGNOSTICO
 ### Argumentos que vieram das pesquisas ([03](03_PESQUISAS_PENDENTES.md))
 - **Por que mensal (resposta ao Roberto):** o fator de emissão da energia (SIN) é publicado **mês a mês** pelo MCTI e a ferramenta da FGV aplica fatores que variam por mês. Somar o ano e multiplicar por uma média perde precisão.
 - **Os fatores chegam no fim:** a ferramenta oficial é atualizada na 2ª quinzena de fevereiro, então a versão com os fatores de 2026 deve sair em **fev/2027**, um mês antes do prazo da Vale Sul. Os dados precisam estar conferidos **antes**, para o cálculo só "plugar" os fatores.
-- **Um vazamento pesa muito:** 18 kg de R-410A (GWP 1.923,5 no AR5, adotado pelo Programa) ≈ **34,6 tCO₂e**, mais do que 2 anos da energia elétrica de Parobé (ordem de grandeza, fatores demonstrativos).
+- **Um vazamento pesa muito:** 18 kg de R-410A (GWP 1.923,5 no AR5, adotado pelo Programa) ≈ **34,6 tCO₂e**. No protótipo, isso é quase o Escopo 2 inteiro das três fábricas em jan–out (37,8 tCO₂e) e três vezes a energia de Parobé no mesmo período (ordem de grandeza, fatores demonstrativos).
 - **O que a marca compradora vai querer:** selo **Prata** = inventário completo (Escopos 1 e 2) → é o nosso portão de completude. **Ouro** = completo + verificação acreditada pelo Inmetro → é a nossa trilha de auditoria.
 
 ---
@@ -239,8 +240,8 @@ D1 e D2 foram escolhidas pela equipe; D3–D13 foram definidas a partir do plano
 | D3 | Prazo mensal | Envio **até o dia 10** do mês seguinte. Lembrete automático no **dia 7**. No **dia 15** sem envio, escalonar para o substituto e para o Roberto (diretor industrial) | Parobé já envia em ~8 dias, então o prazo é viável sem onerar o cliente |
 | D4 | Limites de desvio (R07) | Comparação com a **mediana** dos outros meses da série. Energia e diesel **±25%**, GLP **±40%**, diesel de gerador ±50%. Refrigerante usa a R08 (qualquer recarga > 0) | Com esses limites, o kit gera só o alerta real (Igrejinha ago); com ±30% no GLP surgiriam 3 alarmes falsos de inverno |
 | D5 | Portão fechado | Mostrar **só progresso e pendências**, nenhum tCO₂e parcial | Evita alguém usar número não conferido |
-| D6 | Aprovação | Cliente **confirma** o dado; analista ESG Now **aprova** e decide alertas | Separa quem informa de quem valida |
-| D7 | Fatores no protótipo | Valores de referência **com fonte**, todos rotulados **DEMONSTRATIVO**: SIN = média jan–abr/2025; R-410A = 1.923,5 (AR5); diesel e GLP = versão anterior da ferramenta da FGV, quando baixada | Os fatores oficiais de 2026 só saem em fev/2027 (P1) |
+| D6 | Aprovação | Cliente **confirma** o dado. O sistema **aprova sozinho só o que passou em todas as regras e tem comprovante** (guia §18, passo 7); todo alerta é decidido pelo analista ESG Now, com justificativa | Não onera a operação: o analista só olha as exceções (no kit, 10 de 120 itens) |
+| D7 | Fatores no protótipo | Valores de referência **com fonte**, todos rotulados **DEMONSTRATIVO**: SIN = média jan–abr/2025 (MCTI); R-410A = 1.923,5 (AR5); diesel B15 = 2,275 kgCO₂/L e GLP = 2,985 kgCO₂/kg (valores padrão do IPCC 2006, só CO₂) | Os oficiais de 2026 só saem em fev/2027 (P1). Trocar em `prototipo/dados/fatores.js` |
 | D8 | Refrigerante | Declaração **mensal** com opção explícita "sem recarga" (zero confirmado); recarga > 0 exige OS | Mantém a completude mensal e separa zero de "não informado" |
 | D9 | Evidência | Obrigatória: **fatura** (energia), **OS** (recarga > 0), **nota/controle** (diesel, GLP). **Premissa da demo:** comprovantes dos meses sem problema já estão na pasta do cliente (etapa 4 do processo atual) e entram como anexados na carga inicial | Rigor na regra, demo limpa |
 | D10 | Mês da energia | Mês de **referência da fatura** | Simples e auditável; é o que a conta mostra |
@@ -266,11 +267,8 @@ D1 e D2 foram escolhidas pela equipe; D3–D13 foram definidas a partir do plano
 ## 12. Ordem de execução sugerida
 
 1. ~~Fechar as decisões~~ ✅ (§10) e ~~pesquisas principais~~ ✅ ([03](03_PESQUISAS_PENDENTES.md)).
-2. **Info:** catálogo de fontes + config Vale Sul + config empresa B + `fatores.js` demonstrativo. **MA:** revisar o dicionário de dados e as faixas.
-3. **Info:** importação da planilha do kit + normalização. **MA:** baixar a ferramenta da FGV (P1/P5) e conferir B16 após ago/2026 (P3).
-4. **Info:** regras R01–R09 → conferir contra o gabarito do [02](02_DIAGNOSTICO_PLANILHA.md). **MA:** e-mails (slide 6) e regras (slide 4).
-5. **Info:** painel + detalhe + ações. **Todos:** processo (slide 3).
-6. **Info:** portão + cálculo + exportação. **MA:** tabela de fatores com fonte.
-7. Extras do §5, se houver tempo.
-8. Prints, vídeo de backup, slides 5, 7 e 8.
-9. Ensaio cronometrado do pitch e da demo.
+2. ~~Protótipo~~ ✅: todo o "Essencial" do §5 e quase todos os extras (gráfico da série, pendências em planilha, rascunho de e-mail, vigência de responsáveis, perfis, eventos de calendário). Como abrir e roteiro: [prototipo/LEIAME.md](../../prototipo/LEIAME.md).
+3. **MA:** revisar o dicionário de dados e as faixas (`prototipo/dados/catalogo_fontes.js`); baixar a ferramenta da FGV (P1/P5), trocar os fatores demonstrativos e conferir o B16 após ago/2026 (P3).
+4. **MA:** e-mails (slide 6; os rascunhos saem prontos no Painel) e regras (slide 4). **Todos:** processo (slide 3).
+5. Prints e vídeo de backup da demo; slides 5, 7 e 8.
+6. Ensaio cronometrado do pitch e da demo.

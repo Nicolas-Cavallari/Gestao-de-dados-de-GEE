@@ -267,6 +267,8 @@ stateDiagram-v2
 | Rejeitado | `rejected` |
 | Pronto para cálculo | `ready_for_calculation` |
 
+> **No protótipo:** Recebido → Verificado → Aprovado acontece na hora quando nenhuma regra fica aberta (**aprovação por regra**, guia §18 passo 7; decisão D6). Com qualquer alerta, só o analista decide. O duplicado descartado vira **Arquivado** (guardado, mas não conta). Cada mudança de situação entra no histórico do registro.
+
 ### 4.3 Qualidade da evidência
 
 Escala A–E do guia (§16.1). Aplicação ao kit: fatura ou leitura anexada = **A**; planilha sem anexo = **C**; "coloquei o valor que eu lembrava" = **E**. Um registro pode ser A e estar "Com alerta" (mês errado na fatura), ou estar dentro do padrão e ser E. **Os dois eixos nunca se misturam.**
@@ -315,6 +317,7 @@ Cuidados de leitura:
 |---|---|---|
 | **Modelo de coleta** (.xlsx) | Uma linha por item esperado do período, **já preenchida** com chave, unidade, fonte, ativo, período, unidade padrão e responsável. O cliente preenche só quantidade, tipo do valor, evidência e observação. | Substitui a "planilha-modelo" genérica do processo atual |
 | **Dados validados** (.xlsx/.csv) | Só registros aprovados, normalizados, com nível de evidência | Base do cálculo / lançamento na ferramenta oficial |
+| **Pendências para o cliente** (.xlsx) | Mesmo formato do modelo de coleta, só com o que falta ou está em dúvida, e a coluna `pendencia` explicando | O cliente responde na planilha; reimportar atualiza cada item (nova versão ou complemento) |
 | **Pendências por responsável** | Lista do que falta ou está em dúvida, por pessoa | Base dos e-mails de cobrança |
 | **Trilha de auditoria** | Histórico completo de todos os registros | Auditoria/verificação |
 | **Resultado do cálculo** | tCO₂e por escopo/unidade/fonte/mês + fatores e versões usados | Entrega ao cliente |
@@ -344,7 +347,7 @@ Modelo de coleta da Vale Sul para **nov/2026** (12 linhas; trecho):
 | R03 | Quantidade não numérica | 🔴 | Não converte para número | Parobé · out · GLP "a confirmar" | Aguardando cliente; texto vira observação |
 | R04 | Unidade incompatível com a fonte | 🔴 | Unidade fora de `conversoes` da fonte | (ex.: "kg" em energia) | Pede correção; não tenta adivinhar |
 | R05 | Grafia da unidade | ⚪ | Igual ignorando maiúsculas | "kwh", "KWh" | Normaliza para "kWh" |
-| R06 | Conversão exata | ⚪ | Unidade aceita ≠ padrão | 63,4 MWh; 3,1 m³ | Converte, guarda original e regra, **pede a evidência** |
+| R06 | Conversão exata | 🟡 | Unidade aceita ≠ padrão | 63,4 MWh; 3,1 m³ | Converte, guarda original e regra; o analista **confirma com o comprovante** (ou o cliente reenvia na unidade padrão) |
 | R07 | Desvio do histórico | 🟡 | \|valor − mediana\| / mediana > `desvio_max` da fonte | Igrejinha · ago · energia (−90%) | Alerta com o porquê. Não altera nada |
 | R08 | Evento em fonte normalmente zero | 🟡 | Refrigerante > 0 | Parobé set 18 kg; Taquara abr 2,4 e ago 1,5; Igrejinha fev 1,8 | Exige OS, equipamento, tipo de gás; **nunca rejeita automaticamente** |
 | R09 | Estimado ou sem evidência obrigatória | 🟡 | `tipo_valor = estimado` ou evidência obrigatória ausente | Igrejinha · ago ("valor que eu lembrava") | Nível E; só aprova com evidência ou método de estimativa aprovado |
@@ -360,7 +363,7 @@ Modelo de coleta da Vale Sul para **nov/2026** (12 linhas; trecho):
 
 ```
 série  = valores normalizados da mesma empresa+unidade+fonte+ativo,
-         dos outros meses, sem evento de calendário e sem alerta aberto
+         dos outros meses, sem evento de calendário
 se tamanho(série) < 3: info "histórico insuficiente" e não compara
 ref    = mediana(série)          // mediana, não média: um valor errado não contamina a referência
 desvio = (valor − ref) / ref
@@ -470,41 +473,43 @@ Decisão D2: **página HTML simples, com arquitetura organizada**. Sem framework
 
 ```
 prototipo/
-  index.html                  carrega os scripts na ordem abaixo; uma <section> por tela
+  index.html                  carrega os scripts na ordem abaixo
+  LEIAME.md                   como abrir, roteiro da demo, teste
   css/
     estilo.css
   vendor/
-    xlsx.full.min.js          SheetJS baixado do cdn.sheetjs.com (funciona offline)
+    xlsx.full.min.js          SheetJS 0.20.3 baixado do cdn.sheetjs.com (funciona offline)
   dados/                      SÓ dados, nenhuma lógica
     catalogo_fontes.js        Ecorganiza.dados.catalogo = [...]
     empresa_vale_sul.js       Ecorganiza.dados.empresas.push({...})
     empresa_b.js
-    fatores.js
+    fatores.js                fatores demonstrativos, com fonte e versão
   js/
-    nucleo/                   regras de negócio: NÃO toca no DOM (testável no Node)
-      matriz.js               config → itens esperados (chaves)
+    ecorganiza.js             o namespace (carregado antes de tudo)
+    nucleo/                   regras de negócio: NÃO toca no DOM nem no navegador (roda no Node)
       normalizacao.js         aliases, unidades, datas do Excel, números pt-BR
-      regras.js               R01–R16
-      portao.js               G1–G7
-      calculo.js              atividade × fator × GWP → tCO2e
+      matriz.js               config → itens esperados, prazos, responsável com vigência, eventos
+      regras.js               R01–R16, situação do registro, nível de evidência
+      portao.js               G1–G6 (+ fator por fonte, mês e gás)
+      calculo.js              atividade × fator ÷ 1000 → tCO2e; assinatura para o G7
     servicos/
-      armazenamento.js        localStorage: registros, histórico, importações
-      importacao.js           planilha (SheetJS) → registros
-      exportacao.js           registros → xlsx/csv/json
+      armazenamento.js        estado único (localStorage): registros, versões, histórico, ações
+      importacao.js           planilha (SheetJS) → registros: formato do kit ou modelo Ecorganiza
+      exportacao.js           modelo de coleta, pendências, validados, trilha, resultado
     telas/                    uma por tela do §2; só lê o estado e chama núcleo/serviços
-      configuracao.js  matriz.js  envio.js  painel.js  registro.js  inventario.js
-    app.js                    namespace, navegação entre abas, seletor "Ver como"
+      comum.js  configuracao.js  matriz.js  envio.js  importar.js  painel.js  registro.js  inventario.js
+    app.js                    cabeçalho, abas, rotas (#registro/REG-0017) e seletor "Ver como"
   demo/
-    kit_dados_recebidos.xlsx
-    correcoes_demo.xlsx
+    kit_dados_recebidos.xlsx  a planilha do kit, como chegou
+    correcoes_demo.xlsx       pendências exportadas pelo sistema, com respostas SIMULADAS do cliente
   testes/
-    teste_gabarito.js         node testes/teste_gabarito.js → confere o 02 §4
+    teste_gabarito.js         node prototipo/testes/teste_gabarito.js → confere o 02 §4 e a demo inteira
 ```
 
 **Regras da arquitetura**
 1. **Dependência em um sentido só:** `telas → servicos → nucleo → dados`. O núcleo nunca chama tela nem `localStorage`.
-2. **Scripts clássicos com namespace** (`window.Ecorganiza = { dados, nucleo, servicos, telas }`), carregados em ordem no `index.html`. Sem `type="module"` e sem `fetch` de JSON, porque isso falha ao abrir pelo `file://` ([03, P14](03_PESQUISAS_PENDENTES.md)). Resultado: abre com **duplo clique**.
-3. **Núcleo exportável para o Node:** cada arquivo do núcleo termina com `if (typeof module !== "undefined") module.exports = ...`, para o teste rodar sem navegador.
+2. **Scripts clássicos com namespace** (`globalThis.Ecorganiza = { dados, nucleo, servicos, telas }`), carregados em ordem no `index.html`. Sem `type="module"` e sem `fetch` de JSON, porque isso falha ao abrir pelo `file://` ([03, P14](03_PESQUISAS_PENDENTES.md)). Resultado: abre com **duplo clique**.
+3. **Mesmo código no Node:** `globalThis` existe no navegador e no Node, então o teste só faz `require` dos arquivos na mesma ordem do `index.html`, sem empacotador.
 4. **Trocar de empresa = trocar de dados**, nunca de código.
 5. **Estado em um lugar só** (`servicos/armazenamento.js`). As telas re-renderizam a partir dele.
 

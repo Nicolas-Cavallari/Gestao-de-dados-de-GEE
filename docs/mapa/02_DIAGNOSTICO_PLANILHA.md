@@ -123,7 +123,7 @@ O **modelo de coleta** gerado pelo sistema ([01 §5.3](01_SISTEMA_E_DADOS.md#53-
 | R08 Recarga | 4 | IDs 16, 32, 76, 88 |
 | R09 Estimado | 1 | ID 109 (depois que o analista registra a mensagem do Jorge) |
 | R10 Responsável | 0 | — |
-| R11 Prazo | 18 envios mensais | Taquara 9 · Igrejinha 8 · Parobé 1 |
+| R11 Prazo | 19 meses (72 registros) | Taquara 9 · Igrejinha 8 · Parobé 2: set e mar, cujo reenvio por e-mail (22/04, o registro duplicado) chegou depois do prazo. Contando só o 1º envio de cada mês, são 18 (tabela do §3.5) |
 | R12–R16 | 0 | — |
 
 **Variações para testar:**

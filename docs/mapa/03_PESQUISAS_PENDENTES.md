@@ -40,7 +40,9 @@
 - Argumento forte para o pitch: os fatores chegam no fim. **Os dados precisam estar prontos e conferidos antes** para o cálculo só "plugar" os fatores. É o portão do cálculo + fatores versionados.
 - `fatores.js` precisa de `origem` e `versao` (ex.: "Ferramenta GHG Protocol, versão fev/2027").
 
-**Falta:** baixar a ferramenta atual (o formulário pede dados pessoais, então **alguém da equipe faz manualmente**) e copiar os fatores de diesel e GLP para `fatores.js`, marcados como "versão anterior (DEMONSTRATIVO)" até sair a de 2027.
+**No protótipo, por enquanto:** diesel e GLP usam os **valores padrão do IPCC 2006**, conferidos no Anexo VI do Regulamento (UE) 2018/2066: diesel 74,1 tCO₂/TJ e 43,0 TJ/Gg; GLP 63,1 tCO₂/TJ e 47,3 TJ/Gg. Daí saem 2,275 kgCO₂/L para o diesel B15 (com densidade típica de 0,84 kg/L, que é premissa, e só a parcela fóssil de 85%) e 2,985 kgCO₂/kg para o GLP. Os dois são só CO₂ e estão rotulados DEMONSTRATIVO.
+
+**Falta:** baixar a ferramenta atual (o formulário pede dados pessoais, então **alguém da equipe faz manualmente**) e trocar esses valores em `prototipo/dados/fatores.js` pelos da ferramenta, que também traz CH₄ e N₂O.
 
 ## P2 — Fator de emissão do SIN (energia elétrica) ✅
 
@@ -133,7 +135,7 @@
 - Build completa: `xlsx.full.min.js`. A documentação recomenda **baixar o script e servir junto com o site**, em vez de linkar o CDN em produção.
 - Uso básico: `XLSX.read(arquivo)` → `XLSX.utils.sheet_to_json(aba)` para ler, e `XLSX.utils.json_to_sheet` + `XLSX.writeFile` para gravar. Conferir a assinatura exata na documentação ao implementar.
 
-**Impacto:** `vendor/xlsx.full.min.js` dentro do projeto. A demo funciona **sem internet** no dia.
+**Impacto:** `prototipo/vendor/xlsx.full.min.js` (SheetJS 0.20.3, licença Apache 2.0) dentro do projeto. A demo funciona **sem internet** no dia.
 
 ## P14 — Abrir o `index.html` direto do disco ✅
 
@@ -180,6 +182,9 @@ No hackathon, viram **premissas declaradas**; na vida real, são feitas na impla
 - Nota técnica MCTI jun/2025: https://cenarioenergia.com.br/wp-content/uploads/2025/06/NT_FE_jun25.pdf
 - Notícia sobre a mudança na base de cálculo: https://cenarioenergia.com.br/2025/06/13/brasil-reduz-intensidade-de-carbono-na-geracao-eletrica-com-inclusao-de-novas-renovaveis-na-base-de-calculo-oficial/
 - Valores mensais de 2025: https://canalsolar.com.br/emissoes-de-co%e2%82%82-geracao-eletrica-mcti/
+
+**Combustíveis (valores padrão do IPCC 2006, usados como demonstrativos)**
+- Regulamento (UE) 2018/2066, Anexo VI: https://legislation.gov.uk/eur/2018/2066/annex/VI/2020-12-31/data.xht
 
 **Biodiesel**
 - https://www.band.com.br/agro/noticias/biodiesel-cnpe-define-no-dia-12-se-mistura-obrigatoria-sobe-para-16-202603081653
