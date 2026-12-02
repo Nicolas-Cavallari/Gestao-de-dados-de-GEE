@@ -109,7 +109,7 @@ O **modelo de coleta** gerado pelo sistema ([01 §5.3](01_SISTEMA_E_DADOS.md#53-
 
 ## 4. Saída esperada do validador (gabarito)
 
-**Premissas:** limites R07 de energia/diesel ±25% e GLP ±40%; evento "Férias coletivas 01–19/01" cadastrado; Ana responsável por Igrejinha a partir de out; prazo dia 10; evidências conforme a premissa D9 do [mapa](00_MAPA_GERAL.md#10-decisões-em-aberto-a-equipe-decide).
+**Premissas:** limites R07 de energia/diesel ±25% e GLP ±40%; evento "Férias coletivas 01–19/01" cadastrado; Ana responsável por Igrejinha a partir de out; prazo dia 10; evidências conforme a premissa D9 do [mapa](00_MAPA_GERAL.md#10-decisões-tomadas).
 
 | Regra | Qtde | Onde |
 |---|---|---|
@@ -145,4 +145,4 @@ Complementa os rascunhos do [Guia §7](../Guia_Desafio_1_Organizacao_Dados_GHG_P
 | **Marta** (Taquara) | Confirmar 63,4 MWh = 63.400 kWh e anexar a fatura de maio · enviar o **diesel de setembro** · indicar quem da manutenção confirma as recargas de abr (2,4 kg) e ago (1,5 kg) e as OS · combinar o envio mensal até o dia 10 | IDs 17, 16, 32 + faltante |
 | **Carla** (Parobé) | Qual registro de energia de março vale · **valor do GLP de outubro** · OS do vazamento de setembro (equipamento, gás, 18 kg adicionados, kg recuperados) | IDs 48/49, 79, 76 |
 | **Jorge → Ana** (Igrejinha) | Confirmar 3,1 m³ = 3.100 L de diesel em junho · **2ª via da conta de energia de agosto** · OS da recarga de fevereiro (1,8 kg) · confirmar que Ana responde desde os dados de outubro | IDs 102, 109, 88 |
-| **Roberto** (diretor) | Por que mensal: erro descoberto no mês ainda tem conta, nota e pessoa disponíveis. Parobé já faz em ~8 dias sem esforço extra. O formulário só pede o que se aplica a cada unidade | Slide 6 (começar por ele) |
+| **Roberto** (diretor) | Por que mensal: erro descoberto no mês ainda tem conta, nota e pessoa disponíveis. O fator de emissão da energia muda **todo mês** (MCTI), então o dado mensal deixa o cálculo mais preciso. Parobé já faz em ~8 dias sem esforço extra. O formulário só pede o que se aplica a cada unidade | Slide 6 (começar por ele) |

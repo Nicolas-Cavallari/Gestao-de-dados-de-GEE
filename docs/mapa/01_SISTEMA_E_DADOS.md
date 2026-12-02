@@ -35,8 +35,8 @@ Três camadas:
 
 | Camada | Onde fica | Muda por cliente? |
 |---|---|---|
-| **Catálogo de fontes** (tipos de dado, unidades, conversões, evidência, regras padrão) | `catalogo_fontes.json` | Não. É da ESG Now e cresce com o tempo. |
-| **Configuração do cliente** (unidades, quais fontes se aplicam, ativos, pessoas, responsabilidades, eventos) | `empresa_<id>.json` | Sim |
+| **Catálogo de fontes** (tipos de dado, unidades, conversões, evidência, regras padrão) | `dados/catalogo_fontes.js` | Não. É da ESG Now e cresce com o tempo. |
+| **Configuração do cliente** (unidades, quais fontes se aplicam, ativos, pessoas, responsabilidades, eventos) | `dados/empresa_<id>.js` | Sim |
 | **Registros** (o que chegou) | `localStorage` | Sim |
 
 A **matriz de dados esperados não é cadastrada**: ela é calculada como `unidades × fontes aplicáveis × meses do período`, com chave `empresa|unidade|fonte|ativo|AAAA-MM`.
@@ -137,7 +137,8 @@ A **matriz de dados esperados não é cadastrada**: ela é calculada como `unida
       "fontes": ["eletricidade_comprada", "diesel_frota", "glp_caldeira", "refrigerante_recarga"] }
   ],
   "ativos": [
-    { "id": "PAR-AC-EXP", "unidade": "PAR", "tipo": "Ar-condicionado", "local": "Expedição", "gas": "R-410A" }
+    { "id": "PAR-AC-EXP", "unidade": "PAR", "tipo": "Ar-condicionado", "local": "Expedição", "gas": "R-410A",
+      "sob_controle_operacional": true }
   ],
   "pessoas": [
     { "id": "marta",   "nome": "Marta",   "area": "Financeiro",  "aliases": ["Marta (Financeiro)"] },
@@ -197,11 +198,11 @@ O guia propõe 16 entidades. No protótipo, elas viram poucas coleções, sem pe
 
 | No guia | No protótipo |
 |---|---|
-| companies, inventories, sites, departments, people, responsibility_assignments, assets, site_source_applicability | Dentro de `empresa_<id>.json` (§3) |
-| emission_sources | `catalogo_fontes.json` |
+| companies, inventories, sites, departments, people, responsibility_assignments, assets, site_source_applicability | Dentro de `dados/empresa_<id>.js` (§3) |
+| emission_sources | `dados/catalogo_fontes.js` |
 | data_requirements | **Calculado** a partir da configuração (não armazenado) |
 | activity_records + evidence_files + validation_events | `registros[]`, com `evidencia`, `alertas` e `historico` dentro de cada registro |
-| emission_factors | `fatores.json` |
+| emission_factors | `dados/fatores.js` |
 | calculation_runs + emission_results | `calculos[]` |
 | (novo) | `importacoes[]`: arquivo, data, resumo, linhas em quarentena |
 
@@ -402,35 +403,57 @@ Com o portão fechado, a tela mostra o checklist, o progresso ("110 de 120 itens
 emissão (tCO₂e) = Σ por gás [ dado de atividade × fator de emissão do gás × GWP do gás ]
 ```
 
-### 8.1 Tabela de fatores (`fatores.json`)
+### 8.1 Tabela de fatores (`dados/fatores.js`)
 
-```json
-[
+```js
+Ecorganiza.dados.fatores = [
   {
-    "id": "F-ELE-SIN-2026",
-    "fonte": "eletricidade_comprada",
-    "gas": "CO2",
-    "valor": null,
-    "unidade": "tCO2/MWh",
-    "periodo": "2026 (mensal ou média anual: P2)",
-    "origem": "PREENCHER: documento oficial + link",
-    "versao": "PREENCHER",
-    "status": "pendente"
+    id: "F-ELE-SIN-DEMO",
+    fonte: "eletricidade_comprada",
+    gas: "CO2",
+    valor: 0.0247,                       // média jan–abr/2025 (MCTI), NÃO é o fator de 2026
+    unidade: "tCO2/MWh",
+    periodo: "*",                        // oficial: um fator por mês ("2026-01", "2026-02", ...)
+    origem: "MCTI, fatores médios mensais do SIN 2025 (ver 03, P2)",
+    versao: "demo-1",
+    status: "demonstrativo"
+  },
+  {
+    id: "F-R410A-AR5",
+    fonte: "refrigerante_recarga",
+    gas: "R-410A",
+    gwp: 1923.5,
+    conjunto: "AR5",
+    origem: "PBGHG adota AR5 (FAQ, 28); R-410A = 50% HFC-32 + 50% HFC-125 (ver 03, P4)",
+    versao: "demo-1",
+    status: "demonstrativo"               // vira "oficial" quando conferido na ferramenta de fev/2027
+  },
+  {
+    id: "F-DIESEL-B15",
+    fonte: "diesel_frota",
+    gas: "CO2",
+    valor: null,                          // PREENCHER com a ferramenta da FGV (P1)
+    unidade: "kgCO2/L",
+    mistura_biodiesel: 0.15,              // B15 em 2026 (ver 03, P3)
+    origem: "PREENCHER",
+    versao: "demo-1",
+    status: "pendente"
   }
-]
+];
 ```
 
-- **Não colocar número sem fonte.** Enquanto `status` não for `oficial`, o resultado mostra a marca **DEMONSTRATIVO**.
-- Cada fator guarda: fonte/atividade, gás, valor, unidade, período de validade, origem (documento), versão, data de entrada.
+- **Não colocar número sem fonte.** Fator `pendente` (sem valor) → G6 do portão fica vermelho para aquela fonte. Fator `demonstrativo` → o portão passa, mas o resultado mostra a marca **DEMONSTRATIVO**. Só fatores `oficial` geram resultado sem marca.
+- Cada fator guarda: fonte/atividade, gás, valor ou GWP, unidade, período de validade, origem (documento), versão, data de entrada.
+- Os oficiais de 2026 vêm da ferramenta da FGV publicada em **fev/2027** (P1). Trocar a versão **não exige mexer nos registros**, só recalcular.
 
 ### 8.2 Particularidades por fonte (detalhes em [03](03_PESQUISAS_PENDENTES.md))
 
-| Fonte | Escopo provável | Atenção |
+| Fonte | Escopo | Como calcular no protótipo |
 |---|---|---|
-| Energia elétrica | 2 | Fator do SIN (mensal × anual), abordagem por localização × escolha de compra (P2, P6) |
-| Diesel da frota | 1, combustão móvel | Diesel comercial tem biodiesel misturado: CO₂ fóssil × biogênico (P3) |
-| GLP da caldeira | 1, combustão estacionária | Fatores de CO₂, CH₄ e N₂O por kg (P1) |
-| R-410A | 1, fugitivas | Método (recarga = emissão?) e GWP do conjunto adotado (P4, P5) |
+| Energia elétrica | 2 (só localização, D11) | kWh do mês ÷ 1000 × fator do SIN **do mês** (P2, P6) |
+| Diesel da frota | 1, combustão móvel | Litros de diesel comercial (B15) × fator da ferramenta; a parcela biogênica é relatada à parte (P3) |
+| GLP da caldeira | 1, combustão estacionária | kg × fatores de CO₂, CH₄ e N₂O da ferramenta × GWP AR5 (P1) |
+| R-410A | 1, fugitivas | (kg adicionados − kg recuperados) × 1.923,5 ÷ 1000 (D13, P4, P5) |
 
 ### 8.3 Como mostrar o resultado
 
@@ -441,24 +464,48 @@ emissão (tCO₂e) = Σ por gás [ dado de atividade × fator de emissão do gá
 
 ---
 
-## 9. Estrutura sugerida para o código do protótipo
+## 9. Arquitetura do protótipo
+
+Decisão D2: **página HTML simples, com arquitetura organizada**. Sem framework, sem build, sem servidor.
 
 ```
 prototipo/
-  index.html              telas (abas)
-  app.js                  estado, telas, import/export
-  regras.js               R01–R16 + portão (sem acesso à tela: dá para testar isolado)
-  dados/
-    catalogo_fontes.json
-    empresa_vale_sul.json
-    empresa_b.json
-    fatores.json
+  index.html                  carrega os scripts na ordem abaixo; uma <section> por tela
+  css/
+    estilo.css
+  vendor/
+    xlsx.full.min.js          SheetJS baixado do cdn.sheetjs.com (funciona offline)
+  dados/                      SÓ dados, nenhuma lógica
+    catalogo_fontes.js        Ecorganiza.dados.catalogo = [...]
+    empresa_vale_sul.js       Ecorganiza.dados.empresas.push({...})
+    empresa_b.js
+    fatores.js
+  js/
+    nucleo/                   regras de negócio: NÃO toca no DOM (testável no Node)
+      matriz.js               config → itens esperados (chaves)
+      normalizacao.js         aliases, unidades, datas do Excel, números pt-BR
+      regras.js               R01–R16
+      portao.js               G1–G7
+      calculo.js              atividade × fator × GWP → tCO2e
+    servicos/
+      armazenamento.js        localStorage: registros, histórico, importações
+      importacao.js           planilha (SheetJS) → registros
+      exportacao.js           registros → xlsx/csv/json
+    telas/                    uma por tela do §2; só lê o estado e chama núcleo/serviços
+      configuracao.js  matriz.js  envio.js  painel.js  registro.js  inventario.js
+    app.js                    namespace, navegação entre abas, seletor "Ver como"
   demo/
     kit_dados_recebidos.xlsx
     correcoes_demo.xlsx
-  teste_gabarito.js       importa o kit e confere os números do 02 §4
+  testes/
+    teste_gabarito.js         node testes/teste_gabarito.js → confere o 02 §4
 ```
 
-Bibliotecas (gratuitas, via CDN): **SheetJS** (xlsx), **Chart.js** (gráfico, opcional). Sem framework, sem build.
+**Regras da arquitetura**
+1. **Dependência em um sentido só:** `telas → servicos → nucleo → dados`. O núcleo nunca chama tela nem `localStorage`.
+2. **Scripts clássicos com namespace** (`window.Ecorganiza = { dados, nucleo, servicos, telas }`), carregados em ordem no `index.html`. Sem `type="module"` e sem `fetch` de JSON, porque isso falha ao abrir pelo `file://` ([03, P14](03_PESQUISAS_PENDENTES.md)). Resultado: abre com **duplo clique**.
+3. **Núcleo exportável para o Node:** cada arquivo do núcleo termina com `if (typeof module !== "undefined") module.exports = ...`, para o teste rodar sem navegador.
+4. **Trocar de empresa = trocar de dados**, nunca de código.
+5. **Estado em um lugar só** (`servicos/armazenamento.js`). As telas re-renderizam a partir dele.
 
 O `teste_gabarito.js` é a única verificação necessária: se as contagens de alertas baterem com o [gabarito](02_DIAGNOSTICO_PLANILHA.md#4-saída-esperada-do-validador-gabarito), a demo funciona.

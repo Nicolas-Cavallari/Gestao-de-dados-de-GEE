@@ -1,5 +1,7 @@
 # Mapa do Projeto — Desafio 1 "Dado certo na primeira vez"
 
+> **Time Confiança** · Solução: **Ecorganiza**
+>
 > Hackathon Ecovalor | ESG Now 2026 · Cliente fictício: **Vale Sul Calçados** · Documento de trabalho da equipe
 >
 > Base: [Guia do desafio](../Guia_Desafio_1_Organizacao_Dados_GHG_Protocol.md), slides do Kit 1 e planilha *Dados recebidos Vale Sul*.
@@ -11,7 +13,7 @@
 | **00_MAPA_GERAL.md** (este) | Visão geral: o que entregamos, o que o sistema tem, escopo, divisão de tarefas, demo, pitch, decisões | Todos |
 | [01_SISTEMA_E_DADOS.md](01_SISTEMA_E_DADOS.md) | Telas, modelo de dados, configuração por empresa, importar/exportar planilha, regras de validação, portão do cálculo | Informática (+ Meio Ambiente nas regras) |
 | [02_DIAGNOSTICO_PLANILHA.md](02_DIAGNOSTICO_PLANILHA.md) | Tudo o que a planilha do kit tem de errado/estranho e **o que o sistema deve apontar ao importá-la** (gabarito do protótipo) | Todos |
-| [03_PESQUISAS_PENDENTES.md](03_PESQUISAS_PENDENTES.md) | O que ainda precisamos pesquisar/confirmar antes de afirmar no pitch ou usar no cálculo | Meio Ambiente (+ Informática) |
+| [03_PESQUISAS_PENDENTES.md](03_PESQUISAS_PENDENTES.md) | Resultado das pesquisas (fatores, GWP, métodos, selos, técnica) com fontes, e o que ainda falta confirmar | Meio Ambiente (+ Informática) |
 
 ---
 
@@ -56,11 +58,17 @@ Calculados a partir da coluna "Recebido em" (detalhes em [02 §3](02_DIAGNOSTICO
 - O diesel de setembro de Taquara falta desde 10/11 e **ninguém percebeu** — o sistema acusa no mesmo dia.
 - A energia de agosto de Igrejinha (4.790 kWh, −90% da mediana) chegou em 16/09; com validação na entrada, a segunda via da conta seria pedida **em setembro**, não em janeiro.
 
+### Argumentos que vieram das pesquisas ([03](03_PESQUISAS_PENDENTES.md))
+- **Por que mensal (resposta ao Roberto):** o fator de emissão da energia (SIN) é publicado **mês a mês** pelo MCTI e a ferramenta da FGV aplica fatores que variam por mês. Somar o ano e multiplicar por uma média perde precisão.
+- **Os fatores chegam no fim:** a ferramenta oficial é atualizada na 2ª quinzena de fevereiro, então a versão com os fatores de 2026 deve sair em **fev/2027**, um mês antes do prazo da Vale Sul. Os dados precisam estar conferidos **antes**, para o cálculo só "plugar" os fatores.
+- **Um vazamento pesa muito:** 18 kg de R-410A (GWP 1.923,5 no AR5, adotado pelo Programa) ≈ **34,6 tCO₂e**, mais do que 2 anos da energia elétrica de Parobé (ordem de grandeza, fatores demonstrativos).
+- **O que a marca compradora vai querer:** selo **Prata** = inventário completo (Escopos 1 e 2) → é o nosso portão de completude. **Ouro** = completo + verificação acreditada pelo Inmetro → é a nossa trilha de auditoria.
+
 ---
 
 ## 3. O que o sistema vai ter
 
-Nome provisório do guia: **EcoCheck — Central de Dados Ambientais** (a equipe decide o nome).
+Solução: **Ecorganiza**, do **Time Confiança**.
 
 | # | Módulo | O que faz | No protótipo? |
 |---|---|---|---|
@@ -122,7 +130,7 @@ Quando tudo é resolvido: `🔓 Cálculo liberado — jan a out/2026` → botão
 **Nuances que precisam aparecer no pitch:**
 1. **Alerta não é bloqueio eterno.** Um valor diferente (18 kg de R-410A, janeiro com férias coletivas) é liberado por **decisão humana com justificativa**. O portão exige "nenhum alerta sem decisão", e não "nenhum valor diferente".
 2. **Período de corte.** Novembro e dezembro ainda não chegaram, então o portão funciona sobre um período escolhido. Na demo, mostramos o inventário parcial **jan–out** liberado; o anual só abre com os 12 meses.
-3. **Fatores versionados.** O cálculo usa uma tabela de fatores com fonte e versão. Enquanto a pesquisa ([03](03_PESQUISAS_PENDENTES.md)) não confirmar os fatores oficiais, o resultado aparece marcado como **DEMONSTRATIVO**.
+3. **Fatores versionados.** O cálculo usa uma tabela de fatores com fonte e versão. Os fatores oficiais de 2026 só saem com a ferramenta da FGV de fev/2027 ([03, P1](03_PESQUISAS_PENDENTES.md)); até lá, o resultado aparece marcado como **DEMONSTRATIVO**.
 4. **Sem número antes do portão.** Recomendação: enquanto bloqueado, mostrar só o progresso e as pendências, nenhum tCO₂e parcial (evita alguém usar número não conferido). Ver decisão D5.
 
 Critérios formais (G1–G7) em [01 §7](01_SISTEMA_E_DADOS.md#7-portão-do-cálculo).
@@ -160,11 +168,13 @@ Critérios formais (G1–G7) em [01 §7](01_SISTEMA_E_DADOS.md#7-portão-do-cál
 
 ## 6. Stack recomendada
 
-**Recomendação:** aplicação web estática — `index.html` + JavaScript puro, dados no `localStorage`, **SheetJS** para ler/gravar .xlsx, **Chart.js** para gráficos. Tudo gratuito, sem servidor, abre direto no navegador ou no GitHub Pages. Sem login: um seletor "Ver como" simula os perfis.
+**Decidido (D2):** página HTML simples com arquitetura organizada.
+- `index.html` + JavaScript puro, em **camadas**: núcleo (regras de negócio, sem tela), entrada/saída (planilhas) e telas.
+- Dados no `localStorage`. **SheetJS** em `vendor/` para ler e gravar .xlsx, e **Chart.js** opcional para gráficos.
+- **Scripts clássicos** (sem `type="module"`) e dados em `.js`: abre com **duplo clique**, sem servidor e sem internet ([03, P14](03_PESQUISAS_PENDENTES.md)).
+- Sem login: um seletor "Ver como" simula os perfis.
 
-**Alternativa:** Google Forms + Google Sheets + Apps Script. Mais rápido para o formulário, porém mais difícil de mostrar o portão, o histórico e a troca de empresa, além de depender de conta Google na hora da demo.
-
-Decisão final: D2 na seção 10.
+Estrutura de pastas e regras das camadas em [01 §9](01_SISTEMA_E_DADOS.md#9-arquitetura-do-protótipo).
 
 ---
 
@@ -178,7 +188,7 @@ Decisão final: D2 na seção 10.
 | | Pesquisas do [03](03_PESQUISAS_PENDENTES.md) (fatores, GWP, método de fugitivas, Escopo 2) | Tabela de fatores com fonte e versão |
 | | Revisar o [02](02_DIAGNOSTICO_PLANILHA.md) e decidir o tratamento de cada caso | Gabarito validado |
 | | Respostas a Marta, Jorge, Carla, Roberto (slide 6) | E-mails finais |
-| **Informática** | Estrutura do app, config JSON, importação .xlsx, normalização, regras, painel, detalhe, portão, cálculo, exportação | Protótipo |
+| **Informática** | Estrutura do app (camadas do 01 §9), arquivos de dados, importação .xlsx, normalização, regras, painel, detalhe, portão, cálculo, exportação | Protótipo |
 | | Testar o protótipo contra o gabarito do [02 §4](02_DIAGNOSTICO_PLANILHA.md#4-saída-esperada-do-validador-gabarito) | Demo sem surpresa |
 | | Prints e vídeo curto de backup para o slide 5 | Plano B se a demo ao vivo falhar |
 | **Juntos** | Processo em até 10 etapas (slide 3), ganhos (slide 7), uso de IA (slide 8), ensaio | Pitch |
@@ -205,7 +215,7 @@ Decisão final: D2 na seção 10.
 
 | Slide | Conteúdo | De onde sai | Responsável | Feito |
 |---|---|---|---|---|
-| 1 | Capa: nome da equipe e da solução | Decisão D1 | | [ ] |
+| 1 | Capa: **Time Confiança · Ecorganiza** | D1 | | [ ] |
 | 2 | Problema de negócio | §1 + números do §2 + [02](02_DIAGNOSTICO_PLANILHA.md) | | [ ] |
 | 3 | Processo em até 10 etapas (responsável, prazo, ponto de controle) | Guia §6 + prazos da decisão D3 | | [ ] |
 | 4 | Regras de conferência | [01 §6](01_SISTEMA_E_DADOS.md#6-regras-de-validação) (versão resumida) | | [ ] |
@@ -218,20 +228,25 @@ Decisão final: D2 na seção 10.
 
 ---
 
-## 10. Decisões em aberto (a equipe decide)
+## 10. Decisões tomadas
 
-| # | Decisão | Opções | Recomendação |
+D1 e D2 foram escolhidas pela equipe; D3–D13 foram definidas a partir do plano e das pesquisas ([03](03_PESQUISAS_PENDENTES.md)). Qualquer uma pode ser revista: basta atualizar esta tabela.
+
+| # | Tema | Decisão | Por quê |
 |---|---|---|---|
-| D1 | Nome da equipe e da solução | — | Escolher cedo (capa, tela do app) |
-| D2 | Stack | Web estático × Google Sheets/Apps Script | Web estático (§6) |
-| D3 | Prazo mensal de envio | Dia 5, 10 ou 15 do mês seguinte | **Dia 10**; lembrete 2 dias antes; escalonar para substituto/gestor 5 dias após o prazo |
-| D4 | Faixas de desvio (R07) | % fixa por fonte × estatística | Mediana da série; energia e diesel ±25%, GLP ±40% (inverno), refrigerante = regra R08. Meio Ambiente valida. |
-| D5 | O que mostrar com o portão fechado | Nada × prévia marcada "não conferido" | Só progresso e pendências |
-| D6 | Quem aprova o dado | Analista ESG Now × cliente × ambos | Cliente **confirma**, analista ESG Now **aprova** |
-| D7 | Fatores no protótipo | Oficiais confirmados × demonstrativos | Oficiais se a pesquisa fechar a tempo; senão DEMONSTRATIVO bem visível |
-| D8 | Refrigerante | Declaração mensal "sem recarga" × só por evento | Mensal com opção "sem recarga" (zero explícito), como a planilha já faz |
-| D9 | Evidência obrigatória | Todos os registros de energia × só os com alerta | Regra: fatura obrigatória para energia e OS para recarga > 0. **Premissa da demo:** as faturas dos meses sem problema já estão na pasta do cliente (etapa 4 do processo atual) e entram como anexadas na carga inicial |
-| D10 | Mês de competência da energia | Mês de leitura × mês de referência da fatura | Mês de referência da fatura (confirmar na pesquisa P11) |
+| D1 | Nomes | Equipe **Time Confiança** · solução **Ecorganiza** | Escolha da equipe |
+| D2 | Tecnologia | Página HTML simples com arquitetura em camadas (§6) | Escolha da equipe |
+| D3 | Prazo mensal | Envio **até o dia 10** do mês seguinte. Lembrete automático no **dia 7**. No **dia 15** sem envio, escalonar para o substituto e para o Roberto (diretor industrial) | Parobé já envia em ~8 dias, então o prazo é viável sem onerar o cliente |
+| D4 | Limites de desvio (R07) | Comparação com a **mediana** dos outros meses da série. Energia e diesel **±25%**, GLP **±40%**, diesel de gerador ±50%. Refrigerante usa a R08 (qualquer recarga > 0) | Com esses limites, o kit gera só o alerta real (Igrejinha ago); com ±30% no GLP surgiriam 3 alarmes falsos de inverno |
+| D5 | Portão fechado | Mostrar **só progresso e pendências**, nenhum tCO₂e parcial | Evita alguém usar número não conferido |
+| D6 | Aprovação | Cliente **confirma** o dado; analista ESG Now **aprova** e decide alertas | Separa quem informa de quem valida |
+| D7 | Fatores no protótipo | Valores de referência **com fonte**, todos rotulados **DEMONSTRATIVO**: SIN = média jan–abr/2025; R-410A = 1.923,5 (AR5); diesel e GLP = versão anterior da ferramenta da FGV, quando baixada | Os fatores oficiais de 2026 só saem em fev/2027 (P1) |
+| D8 | Refrigerante | Declaração **mensal** com opção explícita "sem recarga" (zero confirmado); recarga > 0 exige OS | Mantém a completude mensal e separa zero de "não informado" |
+| D9 | Evidência | Obrigatória: **fatura** (energia), **OS** (recarga > 0), **nota/controle** (diesel, GLP). **Premissa da demo:** comprovantes dos meses sem problema já estão na pasta do cliente (etapa 4 do processo atual) e entram como anexados na carga inicial | Rigor na regra, demo limpa |
+| D10 | Mês da energia | Mês de **referência da fatura** | Simples e auditável; é o que a conta mostra |
+| D11 | Escopo 2 | Só **abordagem por localização** (fator médio do SIN) | É a obrigatória no Programa Brasileiro (P6) |
+| D12 | Limite organizacional | **Controle operacional**; cada ativo marca "sob controle operacional?" | Obrigatório no Programa (P7) |
+| D13 | Método de fugitivas | Emissão = kg adicionados − kg recuperados, com o método exibido na tela | Abordagem simplificada baseada em compras (P5), até conferir a aba da FGV |
 
 ---
 
@@ -250,9 +265,9 @@ Decisão final: D2 na seção 10.
 
 ## 12. Ordem de execução sugerida
 
-1. Fechar D1, D2, D3 e D4 (15 minutos de conversa).
-2. **Info:** catálogo de fontes + config Vale Sul + config empresa B (JSON). **MA:** dicionário de dados e faixas.
-3. **Info:** importação da planilha do kit + normalização. **MA:** pesquisas P1–P5.
+1. ~~Fechar as decisões~~ ✅ (§10) e ~~pesquisas principais~~ ✅ ([03](03_PESQUISAS_PENDENTES.md)).
+2. **Info:** catálogo de fontes + config Vale Sul + config empresa B + `fatores.js` demonstrativo. **MA:** revisar o dicionário de dados e as faixas.
+3. **Info:** importação da planilha do kit + normalização. **MA:** baixar a ferramenta da FGV (P1/P5) e conferir B16 após ago/2026 (P3).
 4. **Info:** regras R01–R09 → conferir contra o gabarito do [02](02_DIAGNOSTICO_PLANILHA.md). **MA:** e-mails (slide 6) e regras (slide 4).
 5. **Info:** painel + detalhe + ações. **Todos:** processo (slide 3).
 6. **Info:** portão + cálculo + exportação. **MA:** tabela de fatores com fonte.
