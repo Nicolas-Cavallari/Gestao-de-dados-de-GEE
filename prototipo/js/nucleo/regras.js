@@ -34,15 +34,15 @@
       lista.push(alerta("R14", `${f.nome} não está configurada para ${u.nome}`, `recebemos ${f.nome} para ${u.nome}, o que não estava previsto. É um equipamento novo ou houve engano?`));
 
     if (n.numero === null)
-      lista.push(alerta("R03", `Quantidade "${reg.valor_original}" ${n.motivo}`, `a quantidade veio como "${reg.valor_original}". Envie o valor definitivo.`));
+      lista.push(alerta("R03", `Quantidade “${reg.valor_original}” ${n.motivo}`, `a quantidade veio como “${reg.valor_original}”. Envie o valor definitivo.`));
     else if (n.numero < 0)
       lista.push(alerta("R15", `Quantidade negativa (${N.fmt(n.numero)})`, "a quantidade veio negativa. Confira o valor."));
 
     if (!n.unidade.ok)
-      lista.push(alerta("R04", `Unidade "${reg.unidade_original}" não é aceita para ${f.nome} (aceitas: ${Object.keys(f.conversoes).join(", ")})`,
-        `a unidade "${reg.unidade_original}" não serve para ${f.nome}. Informe em ${un}.`));
+      lista.push(alerta("R04", `Unidade “${reg.unidade_original}” não é aceita para ${f.nome} (aceitas: ${Object.keys(f.conversoes).join(", ")})`,
+        `a unidade “${reg.unidade_original}” não serve para ${f.nome}. Informe em ${un}.`));
     else {
-      if (n.unidade.grafia) lista.push(alerta("R05", `Unidade "${reg.unidade_original}" padronizada para "${n.unidade.canonica}"`));
+      if (n.unidade.grafia) lista.push(alerta("R05", `Unidade “${reg.unidade_original}” padronizada para “${n.unidade.canonica}”`));
       if (n.unidade.conversao && n.valor !== null)
         lista.push(alerta("R06", `Convertido de ${N.fmt(n.numero)} ${n.unidade.canonica} para ${N.fmt(n.valor)} ${un} (${n.regra}). Conferir com o comprovante`,
           `o valor veio em ${n.unidade.canonica} (${N.fmt(n.numero)}) e foi convertido para ${N.fmt(n.valor)} ${un}. Confirme com a fatura ou nota.`));
@@ -63,9 +63,9 @@
       lista.push(alerta("R09", `Sem comprovante: ${f.evidencia}`, `falta o comprovante (${f.evidencia.toLowerCase()}).`));
 
     const p = M.pessoa(config, reg.origem.enviado_por);
-    if (!p)
-      lista.push(alerta("R10", `Remetente "${reg.origem.remetente || "?"}" não está cadastrado`, "o envio veio de alguém que não está cadastrado. Confirme quem responde por esse dado."));
-    else if (!M.podeEnviar(config, p.id, reg.unidade, reg.fonte, reg.periodo))
+    if (!p && reg.origem.remetente)   // sem coluna de remetente na planilha não há o que conferir
+      lista.push(alerta("R10", `Remetente “${reg.origem.remetente}” não está cadastrado`, "o envio veio de alguém que não está cadastrado. Confirme quem responde por esse dado."));
+    else if (p && !M.podeEnviar(config, p.id, reg.unidade, reg.fonte, reg.periodo))
       lista.push(alerta("R10", `${p.nome} não responde por ${f.curto} de ${u.nome} em ${mes}`, `o envio veio de ${p.nome}, que não consta como responsável. Confirme quem responde por esse dado.`));
 
     const pz = M.prazo(config, reg.periodo), rec = reg.origem.recebido_em;
@@ -85,7 +85,7 @@
     if (!ref || Math.abs(d) <= f.desvio_max) return null;
     const quanto = `${Math.abs(Math.round(d * 100))}% ${d < 0 ? "abaixo" : "acima"}`, un = f.unidade_padrao;
     const ev = M.eventoDoMes(config, reg.unidade, reg.periodo);
-    if (ev) return { ...alerta("R07", `${quanto} da mediana, explicado pelo evento "${ev.descricao}"`), sev: "info", explicado: true };
+    if (ev) return { ...alerta("R07", `${quanto} da mediana, explicado pelo evento “${ev.descricao}”`), sev: "info", explicado: true };
     return alerta("R07", `${N.fmt(v)} ${un} está ${quanto} da mediana dos outros meses (${N.fmt(Math.round(ref))} ${un}). Limite: ±${Math.round(f.desvio_max * 100)}%`,
       `o valor de ${N.fmt(v)} ${un} está ${quanto} do normal dos outros meses. Confira no comprovante se é isso mesmo.`, { referencia: ref, desvio: d });
   }

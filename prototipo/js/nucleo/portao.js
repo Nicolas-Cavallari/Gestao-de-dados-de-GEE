@@ -37,7 +37,7 @@
 
     const semFator = {};
     for (const r of aprovados) {
-      if (fatorPara(fatores, r.fonte, r.periodo, r.extras?.gas)) continue;
+      if (!M.fonte(catalogo, r.fonte).escopo || fatorPara(fatores, r.fonte, r.periodo, r.extras?.gas)) continue;   // escopo 0: fora do inventário
       const k = `${M.fonte(catalogo, r.fonte).nome}${r.extras?.gas ? " (" + r.extras.gas + ")" : ""}`;
       (semFator[k] ||= new Set()).add(r.periodo);
     }

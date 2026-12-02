@@ -74,6 +74,11 @@
   }
 
   const nomeMes = p => p ? `${MESES[Number(p.slice(5, 7)) - 1]}/${p.slice(0, 4)}` : "—";
+  const MESES_LONGOS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const nomeMesLongo = p => p ? `${MESES_LONGOS[Number(p.slice(5, 7)) - 1]} de ${p.slice(0, 4)}` : "—";
+  // Identificador a partir de um nome: "Vale Sul Calçados" → "vale-sul-calcados".
+  const slug = s => chaveTexto(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "item";
 
-  E.nucleo.normalizacao = { MESES, chaveTexto, resolver, lerNumero, lerPeriodo, lerData, normalizarUnidade, normalizar, fmt, nomeMes };
+  E.nucleo.normalizacao = { MESES, chaveTexto, semParenteses, resolver, lerNumero, lerPeriodo, lerData, normalizarUnidade, normalizar, fmt,
+    nomeMes, nomeMesLongo, slug };
 })(Ecorganiza);

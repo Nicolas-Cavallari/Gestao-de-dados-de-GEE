@@ -2,51 +2,45 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ecorganiza · Time Confiança</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Ecorganiza: coleta, conferência e organização dos dados ambientais para o inventário de emissões de GEE.">
+  <meta name="theme-color" content="#eef0f3">
+  <title>Ecorganiza</title>
+  <link rel="preload" href="fonts/epilogue-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
-  <header class="topo">
-    <div class="marca">
-      <span class="logo" aria-hidden="true"></span>
-      <div><strong>Ecorganiza</strong><span>Dado certo na primeira vez · Time Confiança</span></div>
-    </div>
-    <div class="controles">
-      <label>Empresa <select id="empresa"></select></label>
-      <label>Ver como
-        <select id="perfil"><option value="analista">Analista ESG Now</option><option value="cliente">Cliente</option></select>
-      </label>
-    </div>
-  </header>
-  <nav id="abas" aria-label="Telas"></nav>
+  <div id="raiz"></div>
   <div id="avisos" aria-live="polite"></div>
-  <main id="tela"></main>
-  <footer>Protótipo · Hackathon Ecovalor | ESG Now 2026 · dados fictícios do kit · fatores demonstrativos · os dados ficam só neste navegador</footer>
+  <noscript><p class="sem-js">O Ecorganiza precisa de JavaScript ligado no navegador.</p></noscript>
 
   <!-- Ordem importa: biblioteca → namespace → dados → núcleo → serviços → telas → app (docs/mapa/01 §9) -->
   <script src="vendor/xlsx.full.min.js"></script>
   <script src="js/ecorganiza.js"></script>
   <script src="dados/catalogo_fontes.js"></script>
-  <script src="dados/empresa_vale_sul.js"></script>
-  <script src="dados/empresa_b.js"></script>
   <script src="dados/fatores.js"></script>
   <script src="js/nucleo/normalizacao.js"></script>
   <script src="js/nucleo/matriz.js"></script>
   <script src="js/nucleo/regras.js"></script>
   <script src="js/nucleo/portao.js"></script>
   <script src="js/nucleo/calculo.js"></script>
+  <script src="js/nucleo/estrutura.js"></script>
+  <script src="js/nucleo/acesso.js"></script>
   <script src="js/servicos/armazenamento.js"></script>
   <script src="js/servicos/importacao.js"></script>
   <script src="js/servicos/exportacao.js"></script>
   <script src="js/telas/comum.js"></script>
-  <script src="js/telas/configuracao.js"></script>
-  <script src="js/telas/matriz.js"></script>
-  <script src="js/telas/envio.js"></script>
-  <script src="js/telas/importar.js"></script>
-  <script src="js/telas/painel.js"></script>
+  <script src="js/telas/entrar.js"></script>
+  <script src="js/telas/inicio.js"></script>
+  <script src="js/telas/dados.js"></script>
+  <script src="js/telas/pendencias.js"></script>
+  <script src="js/telas/enviar.js"></script>
   <script src="js/telas/registro.js"></script>
   <script src="js/telas/inventario.js"></script>
+  <script src="js/telas/importar.js"></script>
+  <script src="js/telas/empresa.js"></script>
+  <script src="js/telas/pessoas.js"></script>
+  <script src="js/telas/fatores.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

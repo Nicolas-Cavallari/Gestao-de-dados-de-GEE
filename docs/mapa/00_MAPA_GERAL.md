@@ -198,17 +198,17 @@ Estrutura de pastas e regras das camadas em [01 §9](01_SISTEMA_E_DADOS.md#9-arq
 
 ## 8. Roteiro da demo (slide 5) — ~3 minutos
 
-1. **Flexibilidade:** abrir a Vale Sul → matriz esperada de 3 unidades × 4 fontes. Trocar para a empresa B → matriz diferente (outra quantidade de unidades, outras fontes, nenhum GLP de caldeira). *"Nada disso está fixo no código."*
-2. **Importar** a planilha do kit → resumo: "120 linhas lidas · 119 combinações · 1 duplicada · 1 faltando · 1 texto em campo numérico".
-3. **Portão:** 🔒 com a lista de pendências.
-4. **Cenário 1 — conversão:** Taquara maio, 63,4 MWh → 63.400 kWh, original guardado, regra registrada; anexa a fatura.
-5. **Cenário 2 — duplicidade:** Parobé março, mesmo valor por planilha (06/04) e por e-mail (22/04) → analista escolhe o válido; o outro fica arquivado, não apagado.
-6. **Cenário 3 — suspeito sem evidência:** Igrejinha agosto, 4.790 kWh (−90%), "valor que eu lembrava" → nível de evidência E → gera pedido da 2ª via.
-7. **Bônus:** Parobé setembro, 18 kg de R-410A → não é rejeitado, pede OS do ar-condicionado da expedição.
-8. **Resolver** (importar a planilha de correções preparada) → 🔓 → cálculo jan–out por escopo, unidade e fonte.
-9. **Exportar** os dados validados e o modelo de coleta de novembro (já com as 12 linhas esperadas preenchidas pela configuração).
+O passo a passo completo, com os cliques, está em [prototipo/LEIAME.md](../../prototipo/LEIAME.md). Em resumo:
 
-> Dica: prepare antes um `correcoes_demo.xlsx` com as respostas simuladas dos clientes. Isso resolve as pendências num clique e ainda demonstra que a reimportação **gera histórico** em vez de sobrescrever.
+1. **Do zero:** entrar como analista, num sistema sem nenhuma empresa.
+2. **Importar** a planilha do kit. O assistente propõe as colunas e depois a estrutura: unidades, tipos de dado, quem envia cada um (Jorge já sugerido como inativo, porque a Ana assumiu em outubro) e as férias coletivas achadas na observação. Confirmar cria a Vale Sul e importa: "120 linhas, 119 itens, 1 em duplicidade, 1 faltando".
+3. **Portão:** 🔒 com 10 pendências.
+4. **Cenários** no registro: conversão MWh→kWh conferida com a fatura; duplicidade resolvida (o outro é arquivado, não apagado); Igrejinha agosto (−90%) registrado como estimado, com pedido da 2ª via; 18 kg de R-410A sem rejeição, com pedido da OS.
+5. **Perfis:** sair e entrar como Marta. Ela vê só Taquara e pode corrigir o dela, mas não decidir alertas; num dado de Parobé, o sistema avisa que é de outro setor.
+6. **Resolver:** importar a planilha de pendências respondida (`demo/correcoes_demo.xlsx`, respostas simuladas). O portão abre (🔓) e o cálculo sai por escopo, unidade, tipo e mês.
+7. **Flexibilidade:** importar `demo/outra_empresa_exemplo.xlsx`, de outra empresa, com outro layout (título em cima, colunas "Filial", "Competência", "Item"), tipos da lista da equipe e um tipo desconhecido ("Água"), que vira indicador fora do inventário.
+
+> A planilha de correções é a própria planilha de pendências do sistema, preenchida: ela demonstra que a reimportação **gera histórico** em vez de sobrescrever.
 
 ---
 
@@ -248,6 +248,11 @@ D1 e D2 foram escolhidas pela equipe; D3–D13 foram definidas a partir do plano
 | D11 | Escopo 2 | Só **abordagem por localização** (fator médio do SIN) | É a obrigatória no Programa Brasileiro (P6) |
 | D12 | Limite organizacional | **Controle operacional**; cada ativo marca "sob controle operacional?" | Obrigatório no Programa (P7) |
 | D13 | Método de fugitivas | Emissão = kg adicionados − kg recuperados, com o método exibido na tela | Abordagem simplificada baseada em compras (P5), até conferir a aba da FGV |
+| D14 | Login e perfis | Login de demonstração (qualquer senha entra), com três perfis cujas permissões são aplicadas de verdade: **Analista ESG Now** (tudo, decide alertas, calcula), **Gestor da empresa** (vê e edita tudo da empresa, cuida das pessoas) e **Responsável pelo setor** (vê, envia e corrige só o seu escopo) | Mostra quem pode mexer em quê sem construir autenticação |
+| D15 | Setor | O escopo de cada responsável é a combinação **unidade (ou todas) × tipo de dado (ou todos)**, com vigência. Cobre o setor por unidade (Marta em Taquara) e o setor por área (Manutenção cuidando do refrigerante em todas as unidades) | Funciona para os dois sentidos de "setor" |
+| D16 | Começar do zero | Nenhuma empresa pré-cadastrada: a primeira planilha cria a empresa pelo assistente de importação (colunas → estrutura → confirmação) | A empresa nasce dos dados que o cliente já tem |
+| D17 | Tipos de dado | Catálogo = tipos do kit + lista da equipe (gasolina, etanol, GNV, diesel de geradores, GLP de fogões, gás natural, resíduos orgânicos, recicláveis e rejeitos, efluentes, 9 gases refrigerantes em kg). Tipo desconhecido vira tipo novo ou é ignorado. R-22, R-290 e R-600a ficam fora do total (não são gases de Quioto) | A planilha de outro cliente não precisa ter os mesmos dados do kit |
+| D18 | Identidade visual | Paleta e fontes sorteadas pela taste skill para o ramo: cinza frio com acento cobalto, Epilogue + JetBrains Mono (locais, funcionam offline). A grade do inventário é o logo e o elemento marcante | O verde fica só para "aprovado", sem competir com a marca |
 
 ---
 

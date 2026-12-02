@@ -475,15 +475,13 @@ Decisão D2: **página HTML simples, com arquitetura organizada**. Sem framework
 prototipo/
   index.html                  carrega os scripts na ordem abaixo
   LEIAME.md                   como abrir, roteiro da demo, teste
-  css/
-    estilo.css
+  css/estilo.css              identidade e componentes (um botão, um raio, uma linha)
+  fonts/                      Epilogue e JetBrains Mono (woff2, OFL), para funcionar offline
   vendor/
-    xlsx.full.min.js          SheetJS 0.20.3 baixado do cdn.sheetjs.com (funciona offline)
-  dados/                      SÓ dados, nenhuma lógica
-    catalogo_fontes.js        Ecorganiza.dados.catalogo = [...]
-    empresa_vale_sul.js       Ecorganiza.dados.empresas.push({...})
-    empresa_b.js
-    fatores.js                fatores demonstrativos, com fonte e versão
+    xlsx.full.min.js          SheetJS 0.20.3 baixado do cdn.sheetjs.com
+  dados/                      SÓ dados, nenhuma lógica; nenhuma empresa pré-cadastrada
+    catalogo_fontes.js        tipos de dado (kit + lista da equipe) e gases refrigerantes
+    fatores.js                fatores demonstrativos ou pendentes, com fonte e versão
   js/
     ecorganiza.js             o namespace (carregado antes de tudo)
     nucleo/                   regras de negócio: NÃO toca no DOM nem no navegador (roda no Node)
@@ -492,25 +490,29 @@ prototipo/
       regras.js               R01–R16, situação do registro, nível de evidência
       portao.js               G1–G6 (+ fator por fonte, mês e gás)
       calculo.js              atividade × fator ÷ 1000 → tCO2e; assinatura para o G7
+      estrutura.js            a planilha propõe a empresa: colunas, unidades, tipos, pessoas, vigências, eventos
+      acesso.js               perfis e escopo (unidade × tipo): quem vê e edita o quê
     servicos/
-      armazenamento.js        estado único (localStorage): registros, versões, histórico, ações
-      importacao.js           planilha (SheetJS) → registros: formato do kit ou modelo Ecorganiza
+      armazenamento.js        estado único (localStorage): sessão, empresas, registros, versões, histórico
+      importacao.js           qualquer layout de planilha (mapa de colunas) ou o modelo Ecorganiza
       exportacao.js           modelo de coleta, pendências, validados, trilha, resultado
-    telas/                    uma por tela do §2; só lê o estado e chama núcleo/serviços
-      comum.js  configuracao.js  matriz.js  envio.js  importar.js  painel.js  registro.js  inventario.js
-    app.js                    cabeçalho, abas, rotas (#registro/REG-0017) e seletor "Ver como"
+    telas/                    uma por tela; só lê o estado e chama núcleo/serviços
+      entrar  inicio  dados  pendencias  enviar  registro  inventario  importar  empresa  pessoas  fatores  (+ comum)
+    app.js                    entrada ou área de trabalho, menu por perfil, rotas (#registro/REG-0017)
   demo/
     kit_dados_recebidos.xlsx  a planilha do kit, como chegou
     correcoes_demo.xlsx       pendências exportadas pelo sistema, com respostas SIMULADAS do cliente
+    outra_empresa_exemplo.xlsx outra empresa, outro layout, tipos da lista da equipe e um tipo desconhecido
   testes/
-    teste_gabarito.js         node prototipo/testes/teste_gabarito.js → confere o 02 §4 e a demo inteira
+    teste_gabarito.js         node prototipo/testes/teste_gabarito.js → do zero ao inventário, perfis e segunda empresa
 ```
 
 **Regras da arquitetura**
 1. **Dependência em um sentido só:** `telas → servicos → nucleo → dados`. O núcleo nunca chama tela nem `localStorage`.
 2. **Scripts clássicos com namespace** (`globalThis.Ecorganiza = { dados, nucleo, servicos, telas }`), carregados em ordem no `index.html`. Sem `type="module"` e sem `fetch` de JSON, porque isso falha ao abrir pelo `file://` ([03, P14](03_PESQUISAS_PENDENTES.md)). Resultado: abre com **duplo clique**.
 3. **Mesmo código no Node:** `globalThis` existe no navegador e no Node, então o teste só faz `require` dos arquivos na mesma ordem do `index.html`, sem empacotador.
-4. **Trocar de empresa = trocar de dados**, nunca de código.
+4. **Trocar de empresa = trocar de dados**, nunca de código. Nenhuma empresa vem cadastrada: a importação cria.
 5. **Estado em um lugar só** (`servicos/armazenamento.js`). As telas re-renderizam a partir dele.
+6. **Permissão no serviço, não só na tela:** cada ação confere o perfil (`nucleo/acesso.js`). Um responsável que tente corrigir dado de outro setor recebe erro, mesmo por fora do menu.
 
 O `teste_gabarito.js` é a única verificação necessária: se as contagens de alertas baterem com o [gabarito](02_DIAGNOSTICO_PLANILHA.md#4-saída-esperada-do-validador-gabarito), a demo funciona.
