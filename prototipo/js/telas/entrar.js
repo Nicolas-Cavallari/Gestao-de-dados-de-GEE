@@ -2,18 +2,18 @@
 (function (E) {
   const C = E.telas.comum, S = E.servicos.estado, A = E.nucleo.acesso;
 
-  // O mapa vivo: 3 unidades × 12 meses que se conferem uma vez ao abrir a página (o único momento animado do app).
+  // A grade da revisão em miniatura: a planilha chega cinza e se organiza ao abrir a página.
   function miniMapa() {
     const linhas = [
-      ["Taquara", "aprovado aprovado aprovado aprovado com_alerta aprovado aprovado aprovado faltando aprovado esperado esperado"],
-      ["Parobé", "aprovado aprovado duplicado aprovado aprovado aprovado aprovado aprovado com_alerta com_alerta esperado esperado"],
-      ["Igrejinha", "aprovado com_alerta aprovado aprovado aprovado com_alerta aprovado com_alerta aprovado aprovado esperado esperado"]
+      ["Taquara", "ok ok ok ok conferir ok ok ok falta ok futuro futuro"],
+      ["Parobé", "ok ok duplicado ok ok ok ok ok conferir conferir futuro futuro"],
+      ["Igrejinha", "ok conferir ok ok ok conferir ok conferir ok ok futuro futuro"]
     ];
     let i = 0;
     return `<div class="mini-mapa" aria-hidden="true">
       <div class="mini-meses">${E.nucleo.normalizacao.MESES.map(m => `<span>${m}</span>`).join("")}</div>
       ${linhas.map(([nome, st]) => `<div class="mini-linha"><span class="mini-nome">${nome}</span>${st.split(" ")
-        .map(s => `<span class="mini-tile" style="--i:${i++}"><span class="tile t-esperado"></span><span class="tile t-${s} revela">${C.ICONE[s]}</span></span>`).join("")}</div>`).join("")}
+        .map(s => `<span class="mini-cel c-${s}" style="--i:${i++}"></span>`).join("")}</div>`).join("")}
     </div>`;
   }
 
@@ -40,8 +40,8 @@
         <div class="entrada">
           <section class="entrada-marca">
             <p class="marca-nome">${C.marca(30)}<span translate="no">Ecorganiza</span></p>
-            <h1>Os dados ambientais da empresa, conferidos no mês em que chegam.</h1>
-            <p class="entrada-sub">Importe a planilha do cliente, veja o que falta em cada unidade e libere o inventário de emissões só com dado aprovado.</p>
+            <h1>A planilha da empresa, organizada e pronta para a ESG Now.</h1>
+            <p class="entrada-sub">Importe a planilha, veja tudo organizado por unidade e mês, resolva o que falta e exporte pronto para a plataforma da ESG Now.</p>
             ${miniMapa()}
             <p class="entrada-rodape">Time Confiança, Hackathon Ecovalor e ESG Now 2026. Dados fictícios.</p>
           </section>
@@ -59,7 +59,7 @@
           </section>
         </div>`;
       const entrar = login => {
-        try { S.entrar(login); E.app.ir("#inicio"); }
+        try { S.entrar(login); E.app.ir(""); }
         catch (erro) { const p = el.querySelector(".erro-campo"); p.textContent = erro.message; p.hidden = false; el.querySelector("[name=usuario]").focus(); }
       };
       el.onsubmit = e => { e.preventDefault(); entrar(new FormData(e.target).get("usuario")); };

@@ -1,7 +1,7 @@
 // Empresa: a estrutura que a importação criou, editável. Unidades, tipos de dado de cada unidade e calendário.
 // Mudou a estrutura, a matriz esperada muda junto: é ela que diz o que falta.
 (function (E) {
-  const C = E.telas.comum, S = E.servicos.estado, M = E.nucleo.matriz, N = E.nucleo.normalizacao, X = E.servicos.exportacao;
+  const C = E.telas.comum, S = E.servicos.estado, M = E.nucleo.matriz, N = E.nucleo.normalizacao;
 
   E.telas.empresa = {
     titulo: "Empresa",
@@ -12,8 +12,7 @@
       const emUso = [...new Set(cfg.unidades.flatMap(u => u.fontes))];
       const nomeU = u => u === "*" ? "Todas" : [].concat(u).map(id => M.unidade(cfg, id)?.nome || id).join(", ");
       el.innerHTML = `
-        ${C.cabecalho(C.esc(cfg.empresa.nome), "Unidades, tipos de dado de cada unidade e calendário. A matriz de dados esperados sai daqui.",
-          `<button class="btn" data-clique="exportar">Baixar configuração (.json)</button>`)}
+        ${C.cabecalho(C.esc(cfg.empresa.nome), "Unidades, tipos de dado de cada unidade e calendário. A grade da revisão sai daqui.")}
         <section class="painel"><h2>Inventário</h2>
           <form class="campos-linha" data-acao="inventario">
             <label class="campo campo-largo">Nome da empresa<input name="nome" value="${C.esc(cfg.empresa.nome)}" autocomplete="organization" required></label>
@@ -81,9 +80,8 @@
       el.onclick = e => {
         const ev = e.target.closest("[data-remover-evento]");
         if (ev) return mudar(c => c.eventos.splice(Number(ev.dataset.removerEvento), 1), "Evento removido.");
-        if (e.target.closest("[data-clique=exportar]")) X.baixarJSON(cfg, `config_${cfg.empresa.id}.json`);
         if (e.target.closest("[data-clique=excluir]") && confirm(`Excluir ${cfg.empresa.nome}, com todos os registros e cálculos? Não dá para desfazer.`)) {
-          S.excluirEmpresa(); E.app.aviso("Empresa excluída."); E.app.ir("#inicio");
+          S.excluirEmpresa(); E.app.aviso("Empresa excluída."); E.app.ir("");
         }
       };
     }

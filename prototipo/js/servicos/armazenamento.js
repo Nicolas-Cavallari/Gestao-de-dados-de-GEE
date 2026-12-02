@@ -80,12 +80,12 @@
       valor_normalizado: n.valor, unidade_normalizada: n.valor === null ? null : f.unidade_padrao, conversao: n.regra,
       observacao: d.observacao || "", origem: d.origem });
   }
-  const deOnde = o => [o.canal, o.arquivo && `${o.arquivo}${o.linha ? ", linha " + o.linha : ""}`].filter(Boolean).join(", ");
+  const deOnde = o => [o.canal, o.arquivo && `${o.arquivo}${o.linha ? ", linha " + (o.linha_excel || o.linha) : ""}`].filter(Boolean).join(", ");
 
   function criar(d) {
     const cfg = config();
     const reg = { id: `REG-${String(++estado.seq).padStart(4, "0")}`, empresa: cfg.empresa.id, chave: M.chave(cfg.empresa.id, d.unidade, d.fonte, d.periodo),
-      unidade: d.unidade, fonte: d.fonte, ativo: "-", periodo: d.periodo, versao: 1, versoes: [], status: null, decisoes: {}, aguardando: null,
+      unidade: d.unidade, fonte: d.fonte, ativo: "-", periodo: d.periodo, versao: 1, versoes: [], status: null, decisoes: {},
       evidencias: d.evidencias || [], extras: d.extras || {}, historico: [], alertas: [] };
     valores(reg, d);
     anotar(reg, "recebido", { por: d.origem.remetente || quem(), para: `${d.valor_original} ${d.unidade_original}`, motivo: deOnde(d.origem) });
@@ -100,7 +100,6 @@
     reg.versao++;
     valores(reg, d);
     reg.decisoes = {};
-    reg.aguardando = null;
     reg.evidencias.push(...(d.evidencias || []));
     Object.assign(reg.extras, d.extras || {});
     anotar(reg, "nova versão", { por, de: `${valor_original} ${unidade_original}`, para: `${reg.valor_original} ${reg.unidade_original}`, motivo });
@@ -120,13 +119,12 @@
     const mudou = d.valor_original !== undefined && (String(d.valor_original) !== String(reg.valor_original)
       || d.unidade_original !== reg.unidade_original || d.tipo_valor !== reg.tipo_valor);
     if (mudou) {
-      novaVersao(reg, { ...d, evidencias: evid, extras }, d.motivo || "Correção enviada pelo cliente", d.origem.remetente || quem());
+      novaVersao(reg, { ...d, evidencias: evid, extras }, d.motivo || "Atualizado", d.origem.remetente || quem());
       return { resultado: "atualizado", reg };
     }
     if (!evid.length && !Object.keys(extras).length) return { resultado: "sem_alteracao", reg };
     reg.evidencias.push(...evid);
     Object.assign(reg.extras, extras);
-    reg.aguardando = null;
     anotar(reg, "complemento", { por: d.origem.remetente || quem(),
       motivo: [...evid.map(e => `Comprovante: ${e.nome}`), ...Object.entries(extras).map(([k, v]) => `${k}: ${v}`)].join(", ") });
     return { resultado: "complementado", reg };
@@ -153,21 +151,14 @@
       reg.decisoes[regra] = { motivo, em: hoje(), por: quem() };
       anotar(reg, "decisão", { por: quem(), motivo: `${regra} ${R.NOME[regra]}: ${motivo}` });
     }),
-    pedir: acao((reg, mensagem) => {
-      exigir("decidir");
-      reg.aguardando = { em: hoje(), mensagem };
-      anotar(reg, "pedido ao cliente", { por: quem(), motivo: mensagem });
-    }),
-    estimado: acao((reg, motivo) => {   // a "pasta do cliente" não tem a conta: tira o comprovante presumido
+    // Aceitar como estimativa (a conta não existe mais): tira o comprovante presumido, marca evidência E
+    // e registra a decisão sobre o desvio (R07) e a falta de comprovante (R09) com o mesmo motivo.
+    estimado: acao((reg, motivo) => {
       exigir("decidir");
       reg.evidencias = reg.evidencias.filter(e => !e.premissa);
       reg.tipo_valor = "estimado";
-      anotar(reg, "classificado como estimado", { por: quem(), motivo });
-    }),
-    rejeitar: acao((reg, motivo) => {
-      exigir("decidir");
-      anotar(reg, "situação", { por: quem(), de: reg.status, para: "rejeitado", motivo });
-      reg.status = "rejeitado";
+      for (const regra of ["R07", "R09"]) reg.decisoes[regra] = { motivo, em: hoje(), por: quem() };
+      anotar(reg, "aceito como estimativa", { por: quem(), motivo });
     }),
     manter: acao(reg => {   // duplicidade: este fica, os outros são arquivados (não apagados)
       exigir("decidir");
@@ -178,6 +169,24 @@
       anotar(reg, "decisão", { por: quem(), motivo: "R02 Duplicidade: este registro é o válido" });
     })
   };
+
+  // Um item por unidade × tipo × mês esperado (e o que chegou sem estar previsto), com a situação de cada um:
+  // ok (conferido), conferir (alerta aberto), duplicado, falta (venceu sem dado) ou futuro (ainda no prazo).
+  function itens() {
+    const cfg = config();
+    if (!cfg) return [];
+    const cat = catalogo(), porChave = {}, d = hoje();
+    for (const r of registros().filter(R.ativo)) (porChave[r.chave] ||= []).push(r);
+    const lista = M.itensEsperados(cfg), vistos = new Set(lista.map(i => i.chave));
+    for (const [chave, [r]] of Object.entries(porChave))
+      if (!vistos.has(chave)) lista.push({ chave, unidade: r.unidade, fonte: r.fonte, ativo: "-", periodo: r.periodo, previsto: false });
+    const iu = id => cfg.unidades.findIndex(u => u.id === id), it = id => cat.findIndex(f => f.id === id);
+    return lista.map(i => {
+      const regs = porChave[i.chave] || [], reg = regs[0] || null;
+      const st = regs.length > 1 ? "duplicado" : reg ? (reg.status === "aprovado" ? "ok" : "conferir") : M.prazo(cfg, i.periodo) < d ? "falta" : "futuro";
+      return { ...i, regs, reg, st };
+    }).sort((a, b) => iu(a.unidade) - iu(b.unidade) || it(a.fonte) - it(b.fonte) || a.periodo.localeCompare(b.periodo));
+  }
 
   // ---- empresas ----
   function criarEmpresa(cfg) {
@@ -215,7 +224,7 @@
 
   E.servicos.estado = {
     contas, usuario, entrar, sair, config, empresas: () => estado.empresas, catalogo, fatores, registros, hoje, reavaliar,
-    avaliacao: () => avaliacao, criar, receber, ...acoes, criarEmpresa, alterarEmpresa, excluirEmpresa,
+    avaliacao: () => avaliacao, itens, criar, receber, ...acoes, criarEmpresa, alterarEmpresa, excluirEmpresa,
     trocarEmpresa: id => { if (usuario()?.papel === "analista") { estado.empresaId = id; reavaliar(); } },
     editarFator: (id, dados) => { exigir("fatores"); estado.fatores[id] = { ...dados, editado_em: new Date().toISOString(), editado_por: quem() }; salvar(); },
     restaurarFator: id => { exigir("fatores"); delete estado.fatores[id]; salvar(); },

@@ -1,12 +1,13 @@
 // Confere o protótipo como ele é usado: sistema vazio → importar a planilha do kit → estrutura proposta → regras
-// (gabarito do docs/mapa/02 §4) → permissões por setor → correções → portão → cálculo. E uma segunda empresa de outro layout.
+// (gabarito do docs/mapa/02 §4) → permissões por setor → pendências resolvidas no painel → portão → cálculo → planilha exportada
+// → reimportação que atualiza sem duplicar. E uma segunda empresa de outro layout.
 // Uso (na raiz do repositório): node prototipo/testes/teste_gabarito.js
 const fs = require("fs"), path = require("path"), assert = require("assert/strict");
 const raiz = path.join(__dirname, "..");
 globalThis.XLSX = require(path.join(raiz, "vendor/xlsx.full.min.js"));
 for (const f of ["js/ecorganiza.js", "dados/catalogo_fontes.js", "dados/fatores.js", "js/nucleo/normalizacao.js", "js/nucleo/matriz.js",
   "js/nucleo/regras.js", "js/nucleo/portao.js", "js/nucleo/calculo.js", "js/nucleo/estrutura.js", "js/nucleo/acesso.js",
-  "js/servicos/armazenamento.js", "js/servicos/importacao.js", "js/servicos/exportacao.js"]) require(path.join(raiz, f));
+  "js/servicos/armazenamento.js", "js/servicos/importacao.js", "js/servicos/planilha.js", "js/servicos/exportacao.js"]) require(path.join(raiz, f));
 
 const E = globalThis.Ecorganiza, S = E.servicos.estado, I = E.servicos.importacao, X = E.servicos.exportacao, ES = E.nucleo.estrutura, A = E.nucleo.acesso;
 const catalogo = E.dados.catalogo, copia = o => JSON.parse(JSON.stringify(o));
@@ -87,24 +88,78 @@ S.corrigir(reg(17), 63400, "kWh", "Conferi na fatura: 63,4 MWh");   // a própri
 assert.equal(reg(17).status, "aprovado");
 S.entrar("analista");
 
-// 4. Demonstração de ponta a ponta (roteiro do docs 00 §8)
+// 4. Demonstração de ponta a ponta (roteiro do docs 00 §8): as 10 pendências resolvidas no painel da revisão
 novaBase();
-S.anexar(reg(17), "fatura_TAQ_2026-05.pdf", "A");
-S.decidir(reg(17), "R06", "Conferido com a fatura de maio (63,4 MWh)");
-S.manter(reg(48));
-S.estimado(reg(109), "Jorge (WhatsApp): valor lembrado de memória");
-S.pedir(reg(109), "Envie a 2ª via da conta de agosto");
-assert.deepEqual([reg(17).status, reg(49).status, reg(109).status], ["aprovado", "arquivado", "aguardando_cliente"]);
-assert.ok(X.modeloDePendencias().every(l => l.pendencia));
-const respostas = I.importarModelo(ler("correcoes_demo.xlsx"));
-assert.equal(respostas.quarentena.length, 0, JSON.stringify(respostas.quarentena));
+const M = E.nucleo.matriz, pendentes = () => S.itens().filter(i => ["falta", "conferir", "duplicado"].includes(i.st));
+const contagem = () => S.itens().reduce((n, i) => ({ ...n, [i.st]: (n[i.st] || 0) + 1 }), {});
+assert.deepEqual(contagem(), { ok: 110, conferir: 8, duplicado: 1, falta: 1, futuro: 24 });
+const antes = X.pastaDeTrabalho();
+assert.deepEqual(antes.map(a => a.nome), ["Dados padronizados", "Resumo por mês", "Pendências"]);
+assert.deepEqual([antes[0].linhas.length - 1, antes[2].linhas.length - 1], [110, 10]);   // só o conferido vai para a aba de dados
+assert.match(X.oQueFazer(pendentes().find(i => i.st === "falta")), /Não veio na planilha/);
+// Faltando: o diesel de setembro de Taquara, preenchido no painel em nome de quem responde por ele
+const marta = M.responsavel(S.config(), "TAQ", "diesel_frota", "2026-09");
+S.receber({ unidade: "TAQ", fonte: "diesel_frota", periodo: "2026-09", valor_original: 2790, unidade_original: "L", tipo_valor: "medido", observacao: "", extras: {},
+  evidencias: [{ nome: "nota_diesel_TAQ_2026-09.pdf", nivel: "A", em: S.hoje(), por: "Analista" }],
+  origem: { enviado_por: marta.id, remetente: marta.nome, preenchido_por: "Analista", canal: "Ecorganiza", recebido_em: S.hoje(), arquivo: null, linha: null } });
+S.reavaliar();
+S.manter(reg(48));                                                   // veio duas vezes: o da planilha vale
+S.corrigir(reg(79), 3105, "kg", "Corrigido no Ecorganiza");          // quantidade escrita em texto: veio sem comprovante,
+S.anexar(reg(79), "nf_glp_PAR_2026-10.pdf", "A");                    // então o painel pede a nota junto
+for (const n of [17, 102]) S.decidir(reg(n), "R06", "Conversão conferida");
+S.corrigir(reg(109), 47910, "kWh", "Corrigido no Ecorganiza");       // fora do normal
+const OS = { 16: ["OS-2026-041", "Split da administração"], 32: ["OS-2026-087", "Split da administração"], 76: ["OS-2026-112", "Ar-condicionado da expedição"], 88: ["OS-2026-019", "Split do refeitório"] };
+for (const [n, [os, equipamento]] of Object.entries(OS)) {
+  const r = reg(Number(n));
+  assert.equal(S.receber({ unidade: r.unidade, fonte: r.fonte, periodo: r.periodo, evidencias: [], extras: { ordem_servico: os, equipamento }, origem: { ...r.origem, remetente: "Analista" } }).resultado, "complementado");
+}
+S.reavaliar();
+assert.deepEqual(pendentes().map(i => i.chave), []);
+assert.deepEqual([reg(17).status, reg(49).status], ["aprovado", "arquivado"]);
 v = portao();
 assert.ok(v.ok, JSON.stringify(falhas(v)));
 const calc = E.nucleo.calculo.calcular({ catalogo: S.catalogo(), fatores: S.fatores(), aprovados: v.aprovados });
 assert.ok(calc.demonstrativo && calc.porEscopo[1] > 0 && calc.porEscopo[2] > 0);
 assert.equal(calc.linhas.find(l => l.id === reg(76).id).tco2e.toFixed(3), "34.623");   // 18 kg × 1.923,5 ÷ 1000 (docs 03, P4)
 
-// 5. Outra empresa, outro layout: título em cima, colunas com outros nomes, tipos da lista da equipe e um tipo novo
+// 5. A planilha exportada: as abas, o cabeçalho na linha 1 e o .xlsx lido de volta
+S.salvarCalculo({ em: new Date().toISOString(), de: v.de, ate: v.ate, assinatura: E.nucleo.calculo.assinatura(v.aprovados, S.fatores()), resultado: calc });
+const abas = X.pastaDeTrabalho({ calculo: S.ultimoCalculo() });
+assert.deepEqual(abas.map(a => a.nome), ["Dados padronizados", "Resumo por mês", "Emissões"]);   // sem pendência, sem aba de pendências
+const wb = XLSX.read(E.servicos.planilha.gerar(abas), { type: "array" });
+assert.deepEqual(wb.SheetNames, abas.map(a => a.nome));
+const dados = XLSX.utils.sheet_to_json(wb.Sheets["Dados padronizados"], { header: 1 }), col = t => dados[0].indexOf(t);
+assert.deepEqual(dados[0], abas[0].colunas.map(c => c.titulo));
+assert.equal(dados.length - 1, 120);
+const maio = dados.find(l => l[col("Quantidade")] === 63400);
+assert.equal(XLSX.SSF.format("yyyy-mm", maio[col("Mês")]), "2026-05");
+assert.deepEqual([maio[col("Unidade")], maio[col("Unidade de medida")], maio[col("Valor")]], ["Taquara", "kWh", "Medido"]);
+assert.match(maio[col("Observação")], /Chegou como 63,4 MWh/);
+assert.match(maio[col("Origem")], /kit_dados_recebidos\.xlsx, linha \d+/);
+assert.equal(wb.Sheets["Dados padronizados"]["!autofilter"]?.ref, `A1:${XLSX.utils.encode_col(dados[0].length - 1)}121`);
+assert.equal(XLSX.utils.sheet_to_json(wb.Sheets["Resumo por mês"], { header: 1 })[0][0], "Vale Sul Calçados");
+
+// 6. Importar de novo atualiza sem duplicar: valor mudado vira versão nova, mês novo entra, linha igual não muda nada
+const base = kit.linhas.find(l => Number(l.ID) === linhaDoKit(reg(17))), igual = kit.linhas.find(l => Number(l.ID) === 1);
+const linha = (l, mudar) => kit.cabecalhos.map(h => h in mudar ? mudar[h] : l[h]);
+const folha = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(folha, XLSX.utils.aoa_to_sheet([kit.cabecalhos, linha(base, { ID: "N1", Quantidade: 64000, "Unidade de medida": "kWh" }),
+  linha(igual, { ID: "N2" }), linha(base, { ID: "N3", "Mês": "2026-11", Quantidade: 61000, "Unidade de medida": "kWh", "Recebido em": "01/12/2026" })]), "Dados recebidos");
+const atualizacao = I.lerPlanilha(XLSX.read(XLSX.write(folha, { type: "array", bookType: "xlsx" }), { type: "array" }), "vale_sul_atualizacao.xlsx");
+const r3 = I.importarLinhas(atualizacao, { mapa: atualizacao.mapa });
+assert.deepEqual([r3.criados, r3.atualizados, r3.sem_alteracao, r3.quarentena.length], [1, 1, 1, 0]);
+assert.deepEqual([reg(17).valor_normalizado, S.registros().filter(r => r.chave === reg(17).chave && E.nucleo.regras.ativo(r)).length], [64000, 1]);
+assert.equal(S.itens().find(i => i.chave === M.chave("vale-sul-calcados", "TAQ", reg(17).fonte, "2026-11")).reg.valor_normalizado, 61000);
+const r4 = I.importarLinhas(atualizacao, { mapa: atualizacao.mapa });   // a mesma planilha de novo: nada muda
+assert.deepEqual([r4.criados, r4.atualizados, r4.ja_importados + r4.sem_alteracao], [0, 0, 3]);
+
+// A planilha de novembro (demo): o mês novo, o setembro que faltou e o outubro que tinha vindo "a confirmar"
+novaBase();
+const novembro = I.importarLinhas(ler("vale_sul_novembro.xlsx"));
+assert.deepEqual([novembro.criados, novembro.atualizados, novembro.quarentena.length], [13, 1, 0]);
+assert.deepEqual(contagem(), { ok: 124, conferir: 7, duplicado: 1, futuro: 12 });
+
+// 7. Outra empresa, outro layout: título em cima, colunas com outros nomes, tipos da lista da equipe e um tipo novo
 const outra = ler("outra_empresa_exemplo.xlsx");
 assert.deepEqual(outra.mapa, { unidade: "Filial", periodo: "Competência", fonte: "Item", quantidade: "Consumo", unidade_medida: "Unid.",
   enviado_por: "Responsável", setor: "Setor", recebido_em: "Data de envio", observacao: "Obs." });
@@ -125,5 +180,5 @@ assert.ok(A.alcanca(S.usuario(), S.config(), "CD", "refrigerante_recarga") && !A
 S.entrar("analista");
 assert.deepEqual(S.empresas().map(c => c.empresa.id), ["vale-sul-calcados", "distribuidora-exemplo-b"]);
 
-console.log("OK: do zero ao inventário, gabarito do docs/mapa/02 §4, perfis por setor e segunda empresa conferidos.");
-console.log(`Inventário jan–out/2026 da Vale Sul (DEMONSTRATIVO): ${calc.total.toFixed(1)} tCO2e · Escopo 1: ${calc.porEscopo[1].toFixed(1)} · Escopo 2: ${calc.porEscopo[2].toFixed(1)}`);
+console.log("OK: do zero ao inventário, gabarito do docs/mapa/02 §4, perfis por setor, planilha exportada, reimportação e segunda empresa conferidos.");
+console.log(`Inventário jan–out/2026 da Vale Sul (DEMONSTRATIVO): ${calc.total.toFixed(1)} tCO2e (Escopo 1: ${calc.porEscopo[1].toFixed(1)}, Escopo 2: ${calc.porEscopo[2].toFixed(1)})`);
