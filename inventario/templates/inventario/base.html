@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}Ecorganiza{% endblock %}</title>
-  <link rel="icon" href="{% static 'inventario/favicon.png' %}" type="image/png">
+  <link rel="icon" href="{% static 'inventario/simbolo-ecorganiza.png' %}" type="image/png">
   <link rel="stylesheet" href="{% static 'inventario/portal.css' %}">
   <script src="{% static 'inventario/portal.js' %}" defer></script>
 </head>
@@ -14,7 +14,10 @@
   {% if user.is_authenticated %}
   <div class="workspace">
     <aside class="sidebar" aria-label="Menu principal">
-      <a class="brand" href="{% url 'inicio' %}"><span class="brand-mark" aria-hidden="true"></span><span>Ecorganiza</span></a>
+      <a class="brand" href="{% url 'inicio' %}">
+        <span class="brand-mark"><img src="{% static 'inventario/simbolo-ecorganiza.png' %}" alt="" width="1000" height="1000"></span>
+        <span>Ecorganiza</span>
+      </a>
       <div class="company"><span class="company-icon" aria-hidden="true">{{ user.empresa.nome|slice:":1"|upper }}</span><span>{{ user.empresa.nome }}</span></div>
       <nav class="nav">
         {% if inventario %}

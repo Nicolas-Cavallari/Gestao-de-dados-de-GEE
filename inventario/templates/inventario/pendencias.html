@@ -31,9 +31,16 @@
       {% if achado.acao and not achado.encerrado_em %}<p class="proxima-acao">{{ achado.acao }}</p>{% endif %}
       <div class="achado-rodape">
         <small>Versão {{ achado.aberto_em.versao }}{% if achado.encerrado_em %} · Encerrado na versão {{ achado.encerrado_em.versao }}{% endif %}</small>
+        <div class="acoes">
+        {% if user.administra and not achado.encerrado_em %}
+        {% if achado.gravidade != "info" or achado.codigo == "R11" or achado.codigo == "R18" or achado.codigo == "R24" %}
+        <a class="botao primario pequeno" href="{% url 'revisar_achado' inventario.id achado.id %}">Revisar ocorrência</a>
+        {% endif %}
+        {% endif %}
         {% if achado.item_id %}<a class="link-comum" href="{% url 'detalhe_item' inventario.id achado.item_id %}">Ver item</a>
         {% elif achado.registro_id %}<a class="link-comum" href="{% url 'detalhe_registro' inventario.id achado.registro_id %}">Ver origem</a>
         {% elif achado.referencias %}<a class="link-comum" href="{% url 'detalhe_registro' inventario.id achado.referencias.0.id %}">Ver origem</a>{% endif %}
+        </div>
       </div>
     </article>
     {% empty %}<p class="tabela-vazia">Nenhuma ocorrência para os filtros selecionados.</p>{% endfor %}

@@ -131,8 +131,15 @@ class ItemEsperado(models.Model):
 
     regra = models.ForeignKey(RegraDeColeta, on_delete=models.PROTECT, related_name="itens")
     periodo = models.DateField()
+    aplicabilidade_revisada = models.BooleanField(null=True, blank=True)
     situacao = models.CharField(max_length=16, choices=Situacao.choices, default=Situacao.AGUARDANDO)
     quantidade_registros = models.PositiveIntegerField(default=0)
+
+    @property
+    def aplicavel(self):
+        if self.aplicabilidade_revisada is None:
+            return self.regra.aplicavel
+        return self.aplicabilidade_revisada
 
     class Meta:
         ordering = ["periodo", "regra_id"]
@@ -144,6 +151,7 @@ class Lote(models.Model):
         CONFIGURACAO = "configuracao", "Configuração"
         COLETA = "coleta", "Dados de atividade"
         REVISAO = "revisao", "Decisões de revisão"
+        REVISAO_WEB = "revisao_web", "Revisão no portal"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     inventario = models.ForeignKey(Inventario, on_delete=models.PROTECT, related_name="lotes")
@@ -188,6 +196,7 @@ class Registro(models.Model):
     qualidade = models.CharField(max_length=1, blank=True)
     tipo_valor = models.CharField(max_length=20, blank=True)
     revisao = models.JSONField(default=dict)
+    comprovante_atual = models.ForeignKey("Comprovante", on_delete=models.PROTECT, null=True, related_name="+")
     confirmado = models.BooleanField(default=False)
     aprovado = models.BooleanField(default=False)
     arquivado = models.BooleanField(default=False)
@@ -196,6 +205,20 @@ class Registro(models.Model):
         ordering = ["lote__versao", "aba", "linha"]
         constraints = [models.UniqueConstraint(fields=["lote", "aba", "linha", "coluna"], name="origem_unica_por_lote")]
         indexes = [models.Index(fields=["item", "arquivado", "qualidade"])]
+
+
+class Comprovante(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    registro = models.ForeignKey(Registro, on_delete=models.PROTECT, related_name="comprovantes")
+    lote = models.ForeignKey(Lote, on_delete=models.PROTECT, related_name="comprovantes")
+    nome = models.CharField(max_length=180)
+    sha256 = models.CharField(max_length=64)
+    tamanho = models.PositiveIntegerField()
+    conteudo = models.BinaryField(editable=False)
+    identidade = models.CharField(max_length=64)
+
+    class Meta:
+        ordering = ["-lote__versao"]
 
 
 class Achado(models.Model):

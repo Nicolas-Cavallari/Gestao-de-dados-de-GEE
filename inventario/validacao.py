@@ -6,13 +6,15 @@ from statistics import median
 
 from openpyxl.utils.cell import get_column_letter
 
+from .comprovantes import CAMPOS_ATIVIDADE, MENSAGEM_ANEXAR, TRATAMENTO_COMPROVADO, comprovante_valido, desvios_conhecidos
 from .configuracao import IndiceDeRegras
+from .leitura import competencia
 from .models import Achado, ItemEsperado
-from .normalizacao import cabecalho, chave, conversao, decimal_valido, fim_do_mes, mes, quantidade
+from .normalizacao import cabecalho, chave, conversao, data, decimal_valido, fim_do_mes, mes, quantidade
 from .normalizacao import representar, rotulo_mes, somar_meses, texto, unidade
 
 
-VERSAO = "1.1"
+VERSAO = "1.2"
 BLOQUEIO, REVISAO, INFO = Achado.Gravidade.values
 SITUACAO = ItemEsperado.Situacao
 MATRIZ = {
@@ -60,6 +62,10 @@ def prazo_do_item(periodo, dia):
     return somar_meses(periodo, 1).replace(day=dia)
 
 
+def confirmado(registro, codigo):
+    return registro.confirmado or codigo in registro.revisao.get("confirmacoes", [])
+
+
 class Validador:
     def __init__(self, inventario, itens, registros, responsabilidades, eventos, hoje):
         self.inventario = inventario
@@ -67,6 +73,7 @@ class Validador:
         self.registros = registros
         self.responsabilidades = responsabilidades
         self.hoje = hoje
+        self.desvios = desvios_conhecidos(inventario)
         regras = {item.regra_id: item.regra for item in itens}.values()
         self.indice = IndiceDeRegras([{
             campo: getattr(regra, campo) for campo in
@@ -80,6 +87,7 @@ class Validador:
         self.achados = {}
         self.itens_em_revisao = set()
         self.registros_em_revisao = set()
+        self.evidencias_incoerentes = set()
 
     def evento(self, item):
         return next((
@@ -103,7 +111,7 @@ class Validador:
             referencias=[contexto_registro(r) for r in list(referencias or ([registro] if registro else []))[:30]],
         )
         if gravidade != INFO:
-            if item and item.regra.aplicavel:
+            if item and item.aplicavel:
                 self.itens_em_revisao.add(item.id)
             if registro:
                 self.registros_em_revisao.add(registro.id)
@@ -144,7 +152,7 @@ class Validador:
         informada = campos.get("medida")
         numero = quantidade(original)
         registro.quantidade = registro.medida = registro.fator = ""
-        if conflito := campos.get("conflito_medida"):
+        if (conflito := campos.get("conflito_medida")) and "medida" not in registro.revisao:
             self.anotar("R04", BLOQUEIO, f'O lançamento informa duas unidades diferentes ({informada} e {conflito}).',
                         "Confira qual unidade corresponde à medição.", registro=registro)
             return None
@@ -189,7 +197,7 @@ class Validador:
             self.anotar("R06", REVISAO if espera else INFO,
                         f"{representar(numero)} {medida_lida} × {registro.fator} = {registro.quantidade} {regra.medida}.",
                         acao if espera else "", registro=registro, tratamento="Convertido automaticamente")
-        if normalizado == 0 and not regra.permite_zero and not registro.confirmado:
+        if normalizado == 0 and not regra.permite_zero and not confirmado(registro, "R16"):
             self.anotar("R16", REVISAO, "A fonte foi configurada para exigir revisão quando o valor é zero.",
                         "Confirme se realmente não houve consumo no período.", registro=registro)
         return numero
@@ -211,11 +219,11 @@ class Validador:
             return
         regra = item.regra
         if regra.departamento and texto(campos.get("departamento")) and chave(regra.departamento) != chave(campos["departamento"]):
-            self.anotar("R21", REVISAO if not registro.confirmado else INFO,
+            self.anotar("R21", REVISAO if not confirmado(registro, "R21") else INFO,
                         "O departamento informado é diferente daquele cadastrado na matriz.",
                         "Confira a origem do registro.", registro=registro)
         remetentes = vigentes(self.responsabilidades, item, "envia")
-        if remetentes and not registro.confirmado and not any(
+        if remetentes and not confirmado(registro, "R10") and not any(
             chave(registro.remetente) in {chave(nome) for nome in [r.pessoa, *r.aliases]} for r in remetentes
         ):
             nomes = ", ".join(dict.fromkeys(r.pessoa for r in remetentes))
@@ -226,11 +234,12 @@ class Validador:
         esperado = regra.evidencia
         recarga_positiva = regra.recarga and numero is not None and numero > 0
         estimado = registro.tipo_valor == "estimado"
-        if estimado and (not texto(campos.get("metodo_estimativa")) or not registro.confirmado):
+        estimativa_justificada = estimado and texto(campos.get("metodo_estimativa")) and confirmado(registro, "R09")
+        if estimado and not estimativa_justificada:
             self.anotar("R09", REVISAO, "O valor foi declarado ou descrito como estimativa.",
                         "Obtenha o comprovante ou descreva o método de estimativa para revisão.", registro=registro)
         if (esperado and not regra.recarga and not self.inventario.demonstracao and not evidencia
-                and not (estimado and texto(campos.get("metodo_estimativa")) and registro.confirmado)
+                and not estimativa_justificada
                 and registro.fator in {"", "1"}):
             self.anotar("R09", REVISAO, f"O documento exigido é {esperado}. Falta a referência.",
                         "Informe a referência do documento após conferir sua origem.", registro=registro,
@@ -250,6 +259,7 @@ class Validador:
         if regra.gas and gas and cabecalho(gas).replace(" ", "") != cabecalho(regra.gas).replace(" ", ""):
             inconsistencias.append("tipo de refrigerante")
         if inconsistencias:
+            self.evidencias_incoerentes.add(registro.id)
             self.anotar("R19", BLOQUEIO, "Há divergências em " + ", ".join(inconsistencias) + ".",
                         "Confira o documento e envie os dados compatíveis com a atividade.", registro=registro)
         if recarga_positiva:
@@ -281,7 +291,8 @@ class Validador:
     def validar_registro(self, registro):
         campos = registro.campos["dados"] | registro.revisao
         leitura = registro.campos.get("leitura", {})
-        if leitura.get("auxiliar") or leitura.get("incerta"):
+        remapeado = all(c in registro.revisao for c in CAMPOS_ATIVIDADE if c != "ativo")
+        if leitura.get("auxiliar") or leitura.get("incerta") and not remapeado:
             registro.item = None
             registro.quantidade = registro.medida = registro.fator = ""
             if leitura.get("auxiliar"):
@@ -289,19 +300,27 @@ class Validador:
             else:
                 registro.qualidade = "E"
                 self.anotar("R23", BLOQUEIO, leitura["incerta"],
-                            "Use Ajustar leitura na importação para indicar a estrutura da planilha.", registro=registro)
+                            "Identifique a unidade, a atividade, o período e o valor na revisão do portal.", registro=registro)
             return
+        if "periodo" in registro.revisao:
+            registro.periodo = competencia(campos["periodo"])
+        if "recebido" in registro.revisao:
+            registro.recebido_em = data(campos["recebido"])
+        for campo, limite in (("remetente", 180), ("departamento", 120), ("canal", 80)):
+            if campo in registro.revisao:
+                setattr(registro, campo, texto(campos[campo])[:limite])
         self.localizar_item(registro, campos)
         invalidos = set(registro.campos["invalidos"]).difference(registro.revisao)
         if invalidos:
             self.anotar("R17", BLOQUEIO, "Há fórmulas ou erros do Excel nos campos " + ", ".join(sorted(invalidos)) + ".",
-                        "Revise as células e envie os valores finais, sem fórmula.", registro=registro)
+                        "Substitua os campos afetados pelos valores conferidos no portal.", registro=registro)
         item = registro.item
         declaracao_nao_aplicavel = TIPOS_VALOR.get(chave(campos.get("tipo_valor"))) == "nao_aplicavel"
-        if item and not item.regra.aplicavel and declaracao_nao_aplicavel and not texto(campos.get("quantidade")):
+        if item and not item.aplicavel and declaracao_nao_aplicavel and not texto(campos.get("quantidade")):
+            registro.quantidade = registro.medida = registro.fator = ""
             registro.tipo_valor, registro.qualidade = "nao_aplicavel", "C"
             return
-        if (item and not item.regra.aplicavel) or declaracao_nao_aplicavel:
+        if (item and not item.aplicavel) or declaracao_nao_aplicavel:
             self.anotar("R14", BLOQUEIO, "A declaração ou o valor informado diverge da aplicabilidade cadastrada.",
                         "Confira a justificativa de aplicabilidade na matriz de coleta.", registro=registro,
                         variante="declaracao")
@@ -318,7 +337,7 @@ class Validador:
     def analisar_completude(self):
         atrasos = defaultdict(list)
         for item in self.itens:
-            if not item.regra.aplicavel:
+            if not item.aplicavel:
                 continue
             ativos = self.agrupados[item.id]
             prazo = prazo_do_item(item.periodo, self.inventario.prazo)
@@ -350,8 +369,9 @@ class Validador:
     def analisar_ids(self):
         grupos = defaultdict(list)
         for registro in self.registros:
-            if registro.id_original:
-                grupos[(registro.lote_id, registro.aba, registro.id_original)].append(registro)
+            identificador = registro.revisao.get("id", registro.id_original)
+            if identificador:
+                grupos[(registro.lote_id, registro.aba, identificador)].append(registro)
         for (_, _, identificador), registros in grupos.items():
             linhas = {r.linha for r in registros}
             if len(linhas) > 1:
@@ -360,14 +380,16 @@ class Validador:
 
     def analisar_desvios(self):
         series = defaultdict(list)
+        detectados = {}
         for item in self.itens:
             registros = self.agrupados[item.id]
-            if (item.regra.aplicavel and item.regra.desvio is not None and len(registros) == 1 and registros[0].quantidade):
+            if (item.aplicavel and item.regra.desvio is not None and len(registros) == 1 and registros[0].quantidade):
                 series[item.regra_id].append((item, registros[0]))
         for serie in series.values():
             base = {
                 item.id: Decimal(r.quantidade) for item, r in serie
                 if item.id not in self.itens_em_revisao and r.tipo_valor != "estimado" and not self.evento(item)
+                and (not self.desvios.exige_comprovante(r) or comprovante_valido(r))
             }
             for item, registro in serie:
                 comparaveis = [valor for outro, valor in base.items() if outro != item.id]
@@ -389,9 +411,19 @@ class Validador:
                 if evento:
                     self.anotar("R07", INFO, f"{descricao} Evento de calendário: {evento.descricao}.",
                                 registro=registro, tratamento="Justificado pelo calendário")
-                elif not registro.confirmado:
-                    self.anotar("R07", REVISAO, descricao, "Confira a origem ou justifique o valor informado.",
-                                registro=registro)
+                else:
+                    detectados[registro.id] = descricao
+
+        for registro in self.registros:
+            if registro.item and not registro.item.aplicavel:
+                continue
+            if registro.id not in detectados and not self.desvios.exige_comprovante(registro):
+                continue
+            descricao = detectados.get(registro.id, "Uma versão deste lançamento ou item apresentou desvio de série.")
+            comprovado = (comprovante_valido(registro) and registro.tipo_valor != "estimado"
+                          and registro.id not in self.evidencias_incoerentes)
+            self.anotar("R07", INFO if comprovado else REVISAO, descricao, "" if comprovado else MENSAGEM_ANEXAR,
+                        registro=registro, tratamento=TRATAMENTO_COMPROVADO if comprovado else "")
 
     def executar(self):
         for registro in self.registros:
@@ -403,7 +435,7 @@ class Validador:
         for item in self.itens:
             registros = self.agrupados[item.id]
             item.quantidade_registros = len(registros)
-            if not item.regra.aplicavel:
+            if not item.aplicavel:
                 item.situacao = SITUACAO.NAO_APLICAVEL
             elif not registros:
                 item.situacao = SITUACAO.FALTANTE if item.id in self.itens_em_revisao else SITUACAO.AGUARDANDO

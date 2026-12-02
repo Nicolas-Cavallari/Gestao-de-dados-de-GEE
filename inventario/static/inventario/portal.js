@@ -11,9 +11,9 @@ function iniciarGrafico(raiz, dados) {
     raiz.append(detalhe);
 
     const series = [
-        { campo: "verificados", cor: "#5f977d" },
-        { campo: "pendencias", cor: "#d7a44c" },
-        { campo: "aguardando", cor: "#b7c7bf" }
+        { campo: "verificados", cor: "--grafico-verde" },
+        { campo: "pendencias", cor: "--grafico-ambar" },
+        { campo: "aguardando", cor: "--grafico-cinza" }
     ];
     let barras = [];
 
@@ -26,28 +26,33 @@ function iniciarGrafico(raiz, dados) {
         canvas.height = Math.round(altura * escala);
         ctx.scale(escala, escala);
 
-        const esquerda = 31;
-        const base = altura - 26;
-        const topo = 13;
-        const direita = largura - 6;
+        const estilos = getComputedStyle(canvas);
+        const tamanhoFonte = parseFloat(estilos.fontSize);
         const maximo = Math.max(...dados.map(ponto => series.reduce((total, s) => total + ponto[s.campo], 0)), 1);
         const passo = Math.max(1, Math.ceil(maximo / 4));
         const limite = Math.ceil(maximo / passo) * passo;
+        ctx.font = `${estilos.fontWeight} ${estilos.fontSize} ${estilos.fontFamily}`;
+        ctx.textBaseline = "middle";
+        const esquerda = Math.ceil(ctx.measureText(String(limite)).width) + 15;
+        const base = altura - tamanhoFonte * 2;
+        const topo = tamanhoFonte / 2 + 4;
+        const direita = largura - 6;
         const alturaUtil = base - topo;
         const grupo = (direita - esquerda) / dados.length;
         const barra = Math.min(37, grupo * 0.65);
-        ctx.font = '12px "Segoe UI", system-ui, sans-serif';
-        ctx.textBaseline = "middle";
+        const larguraRotulo = Math.max(...dados.map(ponto => ctx.measureText(ponto.mes).width)) + 10;
+        const pular = Math.max(1, Math.ceil(larguraRotulo / grupo));
+        const corGrade = estilos.getPropertyValue("--grafico-grade").trim();
         ctx.textAlign = "right";
 
         for (let valor = 0; valor <= limite; valor += passo) {
             const y = base - (valor / limite) * alturaUtil;
-            ctx.strokeStyle = "#e2eae5";
+            ctx.strokeStyle = corGrade;
             ctx.beginPath();
             ctx.moveTo(esquerda, y);
             ctx.lineTo(direita, y);
             ctx.stroke();
-            ctx.fillStyle = "#53685d";
+            ctx.fillStyle = estilos.color;
             ctx.fillText(String(valor), esquerda - 7, y);
         }
 
@@ -58,7 +63,7 @@ function iniciarGrafico(raiz, dados) {
             for (const [ordem, serie] of series.entries()) {
                 if (!ponto[serie.campo]) continue;
                 const alturaBarra = ponto[serie.campo] / limite * alturaUtil;
-                ctx.fillStyle = serie.cor;
+                ctx.fillStyle = estilos.getPropertyValue(serie.cor).trim();
                 if (typeof ctx.roundRect === "function" && !series.slice(ordem + 1).some(s => ponto[s.campo])) {
                     ctx.beginPath();
                     const raio = Math.min(4, barra / 2, alturaBarra);
@@ -69,10 +74,11 @@ function iniciarGrafico(raiz, dados) {
                 }
                 y -= alturaBarra;
             }
-            const pular = Math.max(1, Math.ceil(42 / grupo));
             if (indice % pular === 0) {
-                ctx.fillStyle = "#53685d";
-                ctx.fillText(ponto.mes, meio, base + 13);
+                ctx.fillStyle = estilos.color;
+                const margemRotulo = ctx.measureText(ponto.mes).width / 2 + 2;
+                const centroRotulo = Math.min(largura - margemRotulo, Math.max(margemRotulo, meio));
+                ctx.fillText(ponto.mes, centroRotulo, base + tamanhoFonte);
             }
             return { centro: meio, largura: grupo, ponto };
         });

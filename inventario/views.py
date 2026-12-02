@@ -1,12 +1,14 @@
 from collections import Counter, defaultdict
 from datetime import timedelta
+from io import BytesIO
+from uuid import UUID
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, Exists, IntegerField, OuterRef, Q, Value, When
+from django.db.models import Case, Count, Exists, IntegerField, OuterRef, Prefetch, Q, Value, When
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -15,11 +17,14 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
 
 from . import exportacao
+from .comprovantes import desvios_conhecidos
 from .forms import FiltrosAchados, FiltrosRegistros, FormularioColaborador, FormularioColeta, FormularioEnvio, FormularioLogin
 from .forms import nome_login
-from .models import Achado, Decisao, Inventario, ItemEsperado, Lote, Registro, Responsabilidade, TentativaDeLogin
+from .formularios_revisao import FormularioRevisaoPortal
+from .models import Achado, Comprovante, Decisao, Inventario, ItemEsperado, Lote, Registro, Responsabilidade, TentativaDeLogin
 from .normalizacao import MESES
 from .planilhas import XLSX, Arquivo, ErroPlanilha
+from .revisao import ACOES_WEB, alvo_da_revisao, revisar_no_portal
 from .servicos import configurar, exigir_admin, importar_coleta, importar_revisao
 from .validacao import SITUACAO, vigentes
 
@@ -253,6 +258,10 @@ def detalhe(request, inventario, item, registros, pagina="painel"):
     historico = Decisao.objects.filter(lote__inventario=inventario, registro_id__in=ids).select_related("lote__usuario").defer(
         "lote__original"
     ).order_by("-lote__versao", "id")
+    if request.user.administra:
+        historico = historico.prefetch_related(Prefetch(
+            "lote__comprovantes", queryset=Comprovante.objects.defer("conteudo"),
+        ))
     atribuicoes = vigentes(inventario.responsabilidades.all(), item) if item else []
     return render(request, "inventario/detalhe.html", contexto(
         request, inventario, pagina, item=item, pagina=pagina_registros, query=query, achados=achados,
@@ -265,7 +274,9 @@ def detalhe(request, inventario, item, registros, pagina="painel"):
 def detalhe_item(request, inventario_id, item_id):
     inventario = buscar_inventario(request.user, inventario_id)
     item = get_object_or_404(itens_do(inventario), pk=item_id)
-    registros = item.registros.filter(lote__inventario=inventario).select_related("lote").defer("lote__original")
+    registros = item.registros.filter(lote__inventario=inventario).select_related("lote", "comprovante_atual").defer(
+        "lote__original", "comprovante_atual__conteudo",
+    )
     return detalhe(request, inventario, item, registros)
 
 
@@ -274,17 +285,73 @@ def detalhe_item(request, inventario_id, item_id):
 def detalhe_registro(request, inventario_id, registro_id):
     inventario = buscar_inventario(request.user, inventario_id)
     registros = Registro.objects.filter(lote__inventario=inventario, id=registro_id).select_related(
-        "item__regra", "lote"
-    ).defer("lote__original")
+        "item__regra", "lote", "comprovante_atual",
+    ).defer("lote__original", "comprovante_atual__conteudo")
     registro = get_object_or_404(registros)
     return detalhe(request, inventario, registro.item, registros, "pendencias")
 
 
 @login_required
 @require_http_methods(["GET", "HEAD", "POST"])
+def revisar(request, inventario_id, achado_id=None, registro_id=None):
+    inventario = buscar_inventario(request.user, inventario_id)
+    exigir_admin(request.user)
+    origem = {"achado_id": achado_id, "registro_id": registro_id}
+    alvo = alvo_da_revisao(inventario, **origem)
+    opcoes = alvo.opcoes()
+    if not opcoes:
+        raise Http404
+    acao = request.GET.get("acao") or opcoes[0]
+    if acao not in opcoes:
+        raise Http404
+    desvio = desvios_conhecidos(inventario).exige_comprovante(alvo.registro, alvo.item)
+    form = FormularioRevisaoPortal(
+        inventario, alvo, acao, desvio, request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+    )
+    if request.method == "POST" and form.is_valid():
+        dados = form.cleaned_data
+        try:
+            registro = revisar_no_portal(
+                inventario.id, request.user, origem, acao, dados["versao"], dados["motivo"], dados["alteracoes"],
+                arquivo=dados.get("comprovante"), candidato_id=UUID(dados["candidato"]) if dados.get("candidato") else None,
+                incluir_na_matriz=dados.get("incluir_na_matriz", False),
+            )
+        except ErroPlanilha as erro:
+            form.add_error(None, str(erro))
+        else:
+            messages.success(request, "Decisão registrada. As validações do inventário foram atualizadas.")
+            if registro.item_id:
+                return redirect("detalhe_item", inventario.id, registro.item_id)
+            return redirect("detalhe_registro", inventario.id, registro.id)
+    acoes = {
+        opcao: "Confirmar valor informado" if opcao == "confirmar" and alvo.codigo == "R07" else ACOES_WEB[opcao]
+        for opcao in opcoes
+    }
+    return render(request, "inventario/revisar.html", contexto(
+        request, inventario, "pendencias", form=form, alvo=alvo, acoes=acoes, acao=acao, rotulo=acoes[acao], desvio=desvio,
+    ))
+
+
+@login_required
+@require_safe
+def baixar_comprovante(request, inventario_id, comprovante_id):
+    inventario = buscar_inventario(request.user, inventario_id)
+    exigir_admin(request.user)
+    comprovante = get_object_or_404(
+        Comprovante, id=comprovante_id, lote__inventario=inventario, registro__lote__inventario=inventario,
+    )
+    return FileResponse(BytesIO(comprovante.conteudo), as_attachment=True, filename=comprovante.nome,
+                        content_type="application/octet-stream")
+
+
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
 def importacoes(request, inventario_id=None):
     inventario = buscar_inventario(request.user, inventario_id) if inventario_id else None
-    tipos = list(Lote.Tipo.values) if inventario else [Lote.Tipo.COLETA, Lote.Tipo.CONFIGURACAO]
+    tipos = [Lote.Tipo.COLETA, Lote.Tipo.CONFIGURACAO]
+    if inventario:
+        tipos.append(Lote.Tipo.REVISAO)
     classes = {tipo: FormularioColeta if tipo == Lote.Tipo.COLETA else FormularioEnvio for tipo in tipos}
     formularios = {tipo: classe(prefix=tipo, label_suffix="") for tipo, classe in classes.items()}
     if not inventario or request.method == "POST":

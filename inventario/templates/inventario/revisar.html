@@ -1,0 +1,57 @@
+{% extends "inventario/base.html" %}
+{% load gee %}
+{% block titulo %}Revisar lançamento · Ecorganiza{% endblock %}
+{% block trilha %}Revisão{% endblock %}
+{% block conteudo %}
+<div class="page-head">
+  <div>
+    <h1>{% if alvo.achado %}{{ alvo.achado.titulo }}{% else %}Revisar lançamento{% endif %}</h1>
+    {% if alvo.item %}
+    <p>{{ alvo.item.regra.unidade }} · {{ alvo.item.regra.fonte }} · {{ alvo.item.periodo|competencia }}</p>
+    {% elif alvo.registro %}
+    <p>{{ alvo.registro.lote.nome }} · {{ alvo.registro.aba }}, linha {{ alvo.registro.linha }}</p>
+    {% endif %}
+  </div>
+  <a class="botao secundario" href="{% url 'pendencias' inventario.id %}">Voltar às pendências</a>
+</div>
+<section class="card revisao-card">
+  {% if alvo.achado %}<p>{{ alvo.achado.descricao }}</p>{% endif %}
+  {% if desvio %}<p class="aviso-revisao">Confira o valor e a competência no documento. Qualquer alteração de valor ou unidade exige um comprovante do dado corrigido.</p>{% endif %}
+  {% if alvo.registro %}
+    <p class="revisao-valor">Valor padronizado atual <strong>{{ alvo.registro.quantidade|numero }} {{ alvo.registro.medida }}</strong></p>
+  {% endif %}
+  {% if acoes|length > 1 %}
+  <nav class="revisao-acoes" aria-label="Ações de revisão">
+    {% for chave, titulo in acoes.items %}
+    <a class="botao {% if chave == acao %}primario{% else %}secundario{% endif %}" href="?acao={{ chave }}"{% if chave == acao %} aria-current="page"{% endif %}>{{ titulo }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% if acao == "selecionar" and alvo.item %}
+    <p>O lançamento escolhido permanece ativo. As demais versões serão arquivadas no histórico. <a class="link-comum" href="{% url 'detalhe_item' inventario.id alvo.item.id %}">Comparar lançamentos</a></p>
+  {% elif acao == "dispensar" %}
+    <p>Registre por que a fonte está fora do inventário nesta competência. Para uma atividade aplicável com consumo igual a zero, informe o valor zero.</p>
+  {% elif acao == "arquivar" %}
+    <p>Use quando o lançamento foi enviado por engano ou é uma versão inválida. A origem e a decisão ficam no histórico.</p>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" class="form-revisao">
+    {% csrf_token %}
+    {% for campo in form.hidden_fields %}{{ campo }}{{ campo.errors }}{% endfor %}
+    {{ form.non_field_errors }}
+    <div class="revisao-campos">
+      {% for campo in form.visible_fields %}
+      <div class="campo{% if campo.name == 'motivo' or campo.name == 'comprovante' or campo.name == 'incluir_na_matriz' %} revisao-campo-largo{% endif %}">
+        {% if campo.name == "incluir_na_matriz" %}
+          <label class="campo-checkbox">{{ campo }} {{ campo.label }}</label>
+        {% else %}
+          {{ campo.label_tag }}{{ campo }}
+        {% endif %}
+        {% if campo.help_text %}<small id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</small>{% endif %}
+        {{ campo.errors }}
+      </div>
+      {% endfor %}
+    </div>
+    <button class="botao primario" type="submit">{{ rotulo }}</button>
+  </form>
+</section>
+{% endblock %}

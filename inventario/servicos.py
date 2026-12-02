@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from .comprovantes import MENSAGEM_ANEXAR, comprovante_valido, desvios_conhecidos
 from .configuracao import IndiceDeRegras, Leitura, ler_configuracao
 from .leitura import competencia, ler_coleta, medida_conhecida
 from .models import Achado, Decisao, Evento, Inventario, ItemEsperado, Lote, Registro, RegraDeColeta, Responsabilidade
@@ -27,7 +28,15 @@ ACOES = {"documentar", "confirmar", "arquivar", "selecionar", "aprovar"}
 IDENTIFICACAO_REVISAO = {"inventario": ("Chave do inventário",), "versao": ("Versão",)}
 CAMPOS_ACHADO = ("gravidade", "titulo", "descricao", "acao", "tratamento", "unidade", "fonte", "periodo", "referencias")
 CAMPOS_ATUALIZADOS = ("item", "quantidade", "medida", "fator", "qualidade", "tipo_valor", "revisao",
-                      "confirmado", "aprovado", "arquivado")
+                      "confirmado", "aprovado", "arquivado", "periodo", "recebido_em",
+                      "remetente", "departamento", "canal", "comprovante_atual")
+CONTEXTO_ITEM = {"unidade", "fonte", "ativo", "periodo"}
+CAMPOS_CONFIRMADOS = {
+    "R09": CONTEXTO_ITEM | {"quantidade", "medida", "tipo_valor", "metodo_estimativa"},
+    "R10": CONTEXTO_ITEM | {"remetente"},
+    "R16": CONTEXTO_ITEM | {"quantidade", "medida"},
+    "R21": CONTEXTO_ITEM | {"departamento"},
+}
 
 
 @dataclass(frozen=True)
@@ -57,7 +66,7 @@ def mesmo_arquivo(inventario, tipo, arquivo, leitura=""):
 
 
 def gravar_lote(inventario, usuario, arquivo, tipo, linhas, leitura=""):
-    if inventario.lotes.count() >= LIMITE_ARQUIVOS:
+    if tipo != Lote.Tipo.REVISAO_WEB and inventario.lotes.exclude(tipo=Lote.Tipo.REVISAO_WEB).count() >= LIMITE_ARQUIVOS:
         raise ErroPlanilha("O inventário atingiu o limite de arquivos. Solicite a administração do ambiente.")
     total = inventario.lotes.aggregate(total=Sum("tamanho", default=0))["total"]
     if total + len(arquivo.conteudo) > LIMITE_TOTAL:
@@ -291,19 +300,32 @@ def ler_revisao(arquivo):
 
 
 def carregar_registros(inventario):
-    return list(Registro.objects.filter(lote__inventario=inventario, arquivado=False))
+    return list(Registro.objects.filter(lote__inventario=inventario, arquivado=False)
+                .select_related("comprovante_atual").defer("comprovante_atual__conteudo"))
 
 
 def estado(registro):
     return {
         "ativo": not registro.arquivado, "aprovado": registro.aprovado, "confirmado": registro.confirmado,
         "quantidade": registro.quantidade, "medida": registro.medida, "complementos": registro.revisao.copy(),
+        "item": registro.item_id, "comprovante": str(registro.comprovante_atual_id) if registro.comprovante_atual_id else None,
     }
 
 
 def decisao(lote, registro, acao, motivo, anterior, linha=None, automatica=False):
     return Decisao(lote=lote, registro=registro, acao=acao, motivo=motivo, anterior=anterior,
                    posterior=estado(registro), linha=linha, automatica=automatica)
+
+
+def aplicar_alteracoes(registro, alteracoes):
+    registro.revisao = registro.revisao | alteracoes
+    confirmacoes = registro.revisao.get("confirmacoes", [])
+    manter = [codigo for codigo in confirmacoes if not CAMPOS_CONFIRMADOS.get(codigo, set()).intersection(alteracoes)]
+    if manter:
+        registro.revisao["confirmacoes"] = manter
+    else:
+        registro.revisao.pop("confirmacoes", None)
+    registro.aprovado = registro.confirmado = False
 
 
 def aplicar_instrucoes(lote, instrucoes, registros):
@@ -314,6 +336,7 @@ def aplicar_instrucoes(lote, instrucoes, registros):
             por_item.setdefault(registro.item_id, []).append(registro)
     historico = []
     aprovados = set()
+    desvios = desvios_conhecidos(lote.inventario)
     if set(instrucoes).difference(por_id):
         raise ErroPlanilha("Uma das chaves de registro não pertence à versão ativa deste inventário.")
     for id_registro, instrucao in instrucoes.items():
@@ -321,9 +344,9 @@ def aplicar_instrucoes(lote, instrucoes, registros):
         anterior = estado(registro)
         acao = instrucao.acao
         if instrucao.metadados:
-            registro.revisao = registro.revisao | instrucao.metadados
-            registro.aprovado = False
-            registro.confirmado = False
+            aplicar_alteracoes(registro, instrucao.metadados)
+        if acao in {"confirmar", "aprovar"} and desvios.exige_comprovante(registro) and not comprovante_valido(registro):
+            raise ErroPlanilha(f"Revisão, linha {instrucao.linha}. {MENSAGEM_ANEXAR} Faça a revisão no portal.")
         if acao == "arquivar":
             registro.arquivado, registro.aprovado = True, False
         if acao == "confirmar":
@@ -392,6 +415,7 @@ def analisar(inventario, lote, registros, historico=None, aprovados=None):
     atualizar_achados(inventario, lote, achados)
     inventario.analisado_em = timezone.now()
     inventario.save(update_fields=["versao", "analisado_em", "inicio", "fim"])
+    return achados
 
 
 def atualizar_achados(inventario, lote, achados):

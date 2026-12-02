@@ -17,7 +17,7 @@ class SegurancaDoPortal:
             len(comprimento) > 10 or not comprimento.isascii() or not comprimento.isdecimal()
             or int(comprimento) > LIMITE_REQUISICAO
         ):
-            response = HttpResponse("O envio excede o limite de 4 MiB por planilha.", status=413)
+            response = HttpResponse("O envio excede o limite de 4 MiB por arquivo.", status=413)
         else:
             response = self.get_response(request)
         add_never_cache_headers(response)

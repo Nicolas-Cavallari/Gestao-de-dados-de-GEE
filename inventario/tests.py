@@ -2,19 +2,23 @@ import os
 from collections import Counter
 from datetime import date
 from io import BytesIO, StringIO
+from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import skipUnless
 from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.apps import apps
+from django.db import connection
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from openpyxl import Workbook, load_workbook
 
 from .demo import vale_sul
 from .exportacao import exportar_inventario, modelo_configuracao
-from .models import Achado, Empresa, Inventario, ItemEsperado, Lote, Registro, Usuario
+from .models import Achado, Comprovante, Empresa, Inventario, ItemEsperado, Lote, Registro, Usuario
 from .normalizacao import conversao, quantidade, unidade
 from .planilhas import Arquivo, ErroPlanilha
 from .servicos import configurar, importar_coleta, importar_revisao
@@ -43,6 +47,10 @@ def revisao(inventario, *linhas):
         "Inventário": [["Chave do inventário", "Versão"], [str(inventario.id), inventario.versao]],
         "Revisão": [["Registro", "Ação", "Justificativa", "Evidência", "Mês da evidência", "Tipo do valor"], *linhas],
     })
+
+
+def comprovante_pdf():
+    return SimpleUploadedFile("fatura.pdf", b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
 
 
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
@@ -168,6 +176,183 @@ class PortalTest(TestCase):
                 registro = lote.registros.get(id_original=id_original)
                 url = reverse("detalhe_registro", args=[inventario.id, registro.id])
                 self.assertContains(self.client.get(url), f"<dt>Referência documental</dt><dd>{referencia}</dd>", html=True)
+
+    def importar_serie_com_desvio(self):
+        resultado = importar_coleta(coleta(*[
+            [n, "Fábrica", f"2025-{n:02}", "Energia", valor, "kWh"]
+            for n, valor in enumerate([100, 98, 102, 900], start=1)
+        ]), None, self.admin)
+        registro = resultado.lote.registros.get(id_original="4")
+        achado = registro.achados.get(codigo="R07", gravidade=Achado.Gravidade.REVISAO)
+        return resultado.inventario, registro, achado
+
+    def test_corrigir_desvio_exige_arquivo_mesmo_se_valor_volta_a_serie(self):
+        inventario, registro, achado = self.importar_serie_com_desvio()
+        url = reverse("revisar_achado", args=[inventario.id, achado.id])
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(url), "Confirmar valor informado")
+        dados = {"versao": inventario.versao, "motivo": "Fatura do mês conferida", "evidencia": "FAT-4"}
+        self.assertContains(self.client.post(url, dados), "Anexe a nota fiscal")
+        self.assertContains(self.client.post(url + "?acao=corrigir", dados | {
+            "quantidade": "100", "medida": "kWh",
+        }), "Anexe a nota fiscal")
+        self.assertContains(self.client.post(url, dados | {
+            "comprovante": SimpleUploadedFile("fatura.pdf", b"texto"),
+        }), "PDF, PNG ou JPEG válido")
+        self.assertContains(self.client.post(url, dados | {
+            "comprovante": comprovante_pdf(), "evidencia_periodo": "2025-03",
+        }), "Confira a competência, a unidade e os demais dados do comprovante")
+        with self.assertRaisesMessage(ErroPlanilha, "Anexe a nota fiscal"):
+            importar_revisao(revisao(inventario, [str(registro.id), "Confirmar", "Referência verbal", "FAT-4"]),
+                             inventario.id, self.admin)
+        registro.refresh_from_db()
+        self.assertEqual(registro.quantidade, "900")
+        self.assertFalse(Comprovante.objects.exists())
+
+        resposta = self.client.post(url + "?acao=corrigir", dados | {
+            "quantidade": "100", "medida": "kWh", "comprovante": comprovante_pdf(),
+        }, follow=True)
+        self.assertContains(resposta, "Comprovante vinculado")
+        self.assertContains(resposta, "Valor anterior 900 kWh · Atual 100 kWh")
+        self.assertContains(resposta, "Comprovante anexado")
+        registro.refresh_from_db()
+        self.assertEqual(registro.quantidade, "100")
+        self.assertEqual(registro.campos["dados"]["quantidade"], 900)
+        self.assertEqual(registro.item.situacao, "verificado")
+        achado.refresh_from_db()
+        self.assertIsNotNone(achado.encerrado_em_id)
+        self.assertEqual(registro.comprovantes.count(), 1)
+        documento = registro.comprovante_atual
+        livro = load_workbook(exportar_inventario(inventario))
+        anexos = list(livro["Comprovantes"].values)
+        self.assertEqual(anexos[1][:4], (str(documento.id), str(registro.id), documento.nome, documento.sha256))
+        livro.close()
+        url_arquivo = reverse("baixar_comprovante", args=[inventario.id, documento.id])
+        download = self.client.get(url_arquivo)
+        self.assertEqual(download.status_code, 200)
+        self.assertIn("attachment", download.headers["Content-Disposition"])
+        self.assertEqual(b"".join(download.streaming_content), bytes(documento.conteudo))
+
+        inventario.refresh_from_db()
+        url_registro = reverse("revisar_registro", args=[inventario.id, registro.id])
+        self.assertContains(self.client.post(url_registro, {
+            "versao": inventario.versao, "motivo": "Novo valor", "quantidade": "101",
+        }), "Anexe a nota fiscal")
+        registro.refresh_from_db()
+        self.assertEqual(registro.quantidade, "100")
+        self.assertEqual(registro.comprovante_atual_id, documento.id)
+
+        self.client.force_login(self.colaborador)
+        self.assertEqual(self.client.get(url_arquivo).status_code, 403)
+        self.assertEqual(self.client.get(url_registro).status_code, 403)
+        self.client.force_login(self.externo)
+        self.assertEqual(self.client.get(url_arquivo).status_code, 404)
+
+    def test_confirmar_desvio_real_com_documento_e_aprovar(self):
+        inventario, registro, achado = self.importar_serie_com_desvio()
+        self.client.force_login(self.admin)
+        url = reverse("revisar_achado", args=[inventario.id, achado.id])
+        r = self.client.post(url, {"versao": inventario.versao, "motivo": "Leitura real na fatura",
+                                   "comprovante": comprovante_pdf()})
+        self.assertEqual(r.status_code, 302)
+        registro.refresh_from_db()
+        self.assertEqual(registro.quantidade, "900")
+        self.assertIsNotNone(registro.comprovante_atual_id)
+        self.assertFalse(registro.aprovado)
+        inventario.refresh_from_db()
+        r = self.client.post(reverse("revisar_registro", args=[inventario.id, registro.id]) + "?acao=aprovar", {
+            "versao": inventario.versao, "motivo": "Comprovante conferido",
+        })
+        self.assertEqual(r.status_code, 302)
+        registro.refresh_from_db()
+        self.assertTrue(registro.aprovado)
+        self.assertFalse(registro.achados.filter(codigo="R07", gravidade="revisao", encerrado_em__isnull=True).exists())
+
+    def test_substituir_lancamento_desviante_mantem_exigencia_de_prova(self):
+        inventario, registro, achado = self.importar_serie_com_desvio()
+        self.client.force_login(self.admin)
+        url = reverse("revisar_achado", args=[inventario.id, achado.id]) + "?acao=arquivar"
+        self.assertEqual(self.client.post(url, {"versao": inventario.versao, "motivo": "Foi digitado um valor incorreto"}).status_code, 302)
+        novo = importar_coleta(coleta([1, "Fábrica", "2025-04", "Energia", 101, "kWh", "FAT-ABR"]),
+                              inventario.id, self.admin).lote.registros.get()
+        self.assertEqual(novo.item_id, registro.item_id)
+        self.assertEqual(novo.item.situacao, "pendente")
+        self.assertTrue(novo.achados.filter(codigo="R07", gravidade="revisao", encerrado_em__isnull=True).exists())
+
+    def test_migracao_reabre_desvio_anteriormente_aprovado_sem_documento(self):
+        inventario, registro, achado = self.importar_serie_com_desvio()
+        Achado.objects.filter(pk=achado.pk).update(encerrado_em=registro.lote)
+        Registro.objects.filter(pk=registro.id).update(confirmado=True, aprovado=True)
+        ItemEsperado.objects.filter(pk=registro.item_id).update(situacao="aprovado")
+        migracao = import_module("inventario.migrations.0004_revisao_com_comprovantes")
+        migracao.reabrir_desvios_sem_documento(apps, SimpleNamespace(connection=connection))
+        registro.refresh_from_db()
+        self.assertFalse(registro.aprovado)
+        self.assertEqual(registro.item.situacao, "pendente")
+        self.assertTrue(registro.achados.filter(codigo="R07", encerrado_em__isnull=True).exists())
+        self.assertTrue(registro.decisoes.filter(acao="reabrir", automatica=True).exists())
+
+    def test_resolver_duplicidade_e_falta_no_portal(self):
+        i = self.inventario
+        lote = importar_coleta(coleta(
+            [1, "Fábrica", "2025-01", "Energia", 200, "kWh", "FAT-1"],
+            [2, "Fábrica", "2025-01", "Energia", 160, "kWh", "FAT-2"],
+        ), i.id, self.admin).lote
+        self.client.force_login(self.admin)
+        conflito = i.achados.get(codigo="R02", encerrado_em__isnull=True)
+        r = self.client.post(reverse("revisar_achado", args=[i.id, conflito.id]), {
+            "versao": lote.versao, "motivo": "Foi mantida a medição da fatura", "candidato": lote.registros.get(id_original="2").id,
+        })
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(lote.registros.get(id_original="1").arquivado)
+        self.assertFalse(lote.registros.get(id_original="2").arquivado)
+        i.refresh_from_db()
+        falta = i.achados.get(codigo="R01", encerrado_em__isnull=True)
+        url = reverse("revisar_achado", args=[i.id, falta.id])
+        r = self.client.post(url, {
+            "versao": i.versao, "motivo": "Conta de fevereiro recebida", "quantidade": "170", "medida": "kWh", "evidencia": "FAT-FEV",
+        })
+        self.assertEqual(r.status_code, 302)
+        registro = falta.item.registros.get()
+        self.assertEqual(registro.quantidade, "170")
+        self.assertEqual(registro.lote.tipo, Lote.Tipo.REVISAO_WEB)
+        falta.refresh_from_db()
+        self.assertIsNotNone(falta.encerrado_em_id)
+
+    def test_item_faltante_pode_ser_dispensado_com_justificativa(self):
+        i = self.inventario
+        lote = importar_coleta(coleta([1, "Fábrica", "2025-01", "Energia", 200, "kWh", "FAT-1"]), i.id, self.admin).lote
+        falta = i.achados.get(codigo="R01", encerrado_em__isnull=True)
+        self.client.force_login(self.admin)
+        url = reverse("revisar_achado", args=[i.id, falta.id]) + "?acao=dispensar"
+        self.assertEqual(self.client.post(url, {
+            "versao": lote.versao, "motivo": "Equipamento fora do escopo em fevereiro",
+        }).status_code, 302)
+        item = ItemEsperado.objects.get(pk=falta.item_id)
+        self.assertFalse(item.aplicavel)
+        self.assertTrue(item.regra.aplicavel)
+        self.assertEqual(item.situacao, "nao_aplicavel")
+        self.assertEqual(item.registros.get().revisao["justificativa"], "Equipamento fora do escopo em fevereiro")
+
+    def test_corrigir_interpretacao_de_linha_no_portal(self):
+        arquivo = arquivo_de_abas("origem.xlsx", {"Medições": [
+            ["Unidade Norte", "Diesel", "jan/2025", "1.100,0 L"],
+        ]})
+        resultado = importar_coleta(arquivo, None, self.admin)
+        r = resultado.lote.registros.get()
+        achado = r.achados.get(codigo="R23")
+        self.client.force_login(self.admin)
+        resposta = self.client.post(reverse("revisar_achado", args=[resultado.inventario.id, achado.id]), {
+            "versao": resultado.lote.versao, "motivo": "Colunas conferidas na origem",
+            "unidade": "Unidade Norte", "fonte": "Diesel", "periodo": "2025-01", "quantidade": "1100",
+            "medida": "L", "incluir_na_matriz": "on",
+        })
+        self.assertEqual(resposta.status_code, 302)
+        r.refresh_from_db()
+        self.assertEqual(r.quantidade, "1100")
+        self.assertEqual(r.item.regra.fonte, "Diesel")
+        self.assertIn(["D", "1.100,0 L"], r.original)
+        self.assertFalse(r.achados.filter(codigo="R23", encerrado_em__isnull=True).exists())
 
     def test_empresa_e_perfil_no_servidor(self):
         i = self.inventario

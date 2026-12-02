@@ -3,13 +3,14 @@ from collections import defaultdict
 from decimal import Decimal
 from io import BytesIO
 
+from django.db.models import Q
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils.cell import get_column_letter
 
 from .configuracao import CAMPOS_EVENTOS, CAMPOS_INVENTARIO, CAMPOS_MATRIZ, CAMPOS_RESPONSAVEIS, FREQUENCIAS
-from .models import Decisao, ItemEsperado, Registro
+from .models import Comprovante, Decisao, ItemEsperado, Lote, Registro
 from .normalizacao import cabecalho, rotulo_mes
 from .planilhas import CAMPOS_COLETA, CAMPOS_REVISAO, texto_excel
 from .servicos import IDENTIFICACAO_REVISAO
@@ -118,7 +119,9 @@ def modelo_coleta(inventario):
         ("Recarga", "Preencha OS, equipamento do serviço, gás e kg recuperados quando houver uma recarga positiva."),
         ("Arquivo parcial", "Exclua as linhas que não fazem parte deste envio. Use valores em vez de fórmulas."),
     ], [32, 105], filtros=False)
-    itens = ItemEsperado.objects.filter(regra__inventario=inventario, regra__aplicavel=True).select_related("regra")
+    itens = ItemEsperado.objects.filter(regra__inventario=inventario).filter(
+        Q(aplicabilidade_revisada=True) | Q(aplicabilidade_revisada__isnull=True, regra__aplicavel=True)
+    ).select_related("regra")
     responsabilidades = list(inventario.responsabilidades.all())
 
     def linhas():
@@ -139,9 +142,9 @@ def modelo_revisao(inventario):
     livro = Workbook(write_only=True)
     planilha(livro, "Leia-me", ["Ação", "Quando usar"], [
         ("Documentar", "Informe campos de evidência ou corrija os metadados de comprovação do valor."),
-        ("Confirmar", "Justifique um alerta de contexto (por exemplo, desvio ou zero) e complete a evidência quando exigida."),
+        ("Confirmar", "Justifique um alerta de contexto. Use a revisão do portal para anexar o comprovante exigido em desvios."),
         ("Selecionar", "Escolha um registro da duplicidade. Os demais serão arquivados com a mesma justificativa."),
-        ("Arquivar", "Retire um registro incorreto. Para corrigir quantidade, mês, unidade ou fonte, envie também uma nova linha de coleta."),
+        ("Arquivar", "Retire um registro incorreto. Use Editar lançamento no portal para corrigir quantidade, mês, unidade ou fonte."),
         ("Aprovar", "Confirme que o registro verificado foi revisado. A aprovação exige uma única linha ativa e nenhuma pendência."),
         ("Como preencher", "Copie a chave Registro da planilha organizada ou da tela de detalhe. Preencha a ação e a justificativa."),
         ("Versão", "Mantenha a aba Inventário. Se houve novo envio, baixe outro modelo antes de submeter suas decisões."),
@@ -154,7 +157,7 @@ def modelo_revisao(inventario):
 def registros_aprovados(livro, inventario):
     registros = Registro.objects.filter(
         lote__inventario=inventario, item__situacao=SITUACAO.APROVADO, aprovado=True, arquivado=False,
-    ).select_related("item__regra").order_by("item__periodo", "item__regra_id")
+    ).select_related("item__regra", "comprovante_atual").defer("comprovante_atual__conteudo").order_by("item__periodo", "item__regra_id")
 
     def linhas():
         for r in registros.iterator(chunk_size=500):
@@ -165,12 +168,15 @@ def registros_aprovados(livro, inventario):
                    campos.get("evidencia"), campos.get("tipo_evidencia"), campos.get("ordem_servico"),
                    campos.get("gas") or regra.gas,
                    campos.get("recuperado"), campos.get("metodo_estimativa"),
-                   campos.get("equipamento_servico"), r.remetente, r.recebido_em)
+                   campos.get("equipamento_servico"), r.remetente, r.recebido_em,
+                   str(r.comprovante_atual_id) if r.comprovante_atual_id else None,
+                   r.comprovante_atual.sha256 if r.comprovante_atual_id else None)
 
     planilha(livro, "Dados aprovados", [
         "Registro", "Unidade", "Mês", "Fonte", "Ativo", "Escopo preliminar", "Quantidade", "Unidade de medida",
         "Tipo do valor", "Evidência A–E", "Referência do documento", "Tipo de evidência", "Ordem de serviço", "Refrigerante",
         "kg recuperados", "Método da estimativa", "Equipamento da OS", "Enviado por", "Recebido em",
+        "Chave do comprovante", "SHA-256 do comprovante",
     ], linhas())
 
 
@@ -188,12 +194,12 @@ def dados_organizados(livro, inventario, itens):
             leitura = r.campos.get("leitura", {})
             situacao = "Arquivado" if r.arquivado else (
                 "Linha auxiliar" if leitura.get("auxiliar") else "Quarentena" if item is None else
-                "Aplicabilidade divergente" if not regra.aplicavel and r.tipo_valor != "nao_aplicavel" else
+                "Aplicabilidade divergente" if not item.aplicavel and r.tipo_valor != "nao_aplicavel" else
                 ROTULOS_STATUS[item.situacao]
             )
-            yield (str(r.id), r.id_original or None, regra.unidade if regra else dados.get("unidade"),
-                   r.periodo, regra.fonte if regra else dados.get("fonte"), regra.ativo if regra else dados.get("ativo"),
-                   regra.departamento if regra and regra.departamento else dados.get("departamento"),
+            yield (str(r.id), r.id_original or None, regra.unidade if regra else campos.get("unidade"),
+                   r.periodo, regra.fonte if regra else campos.get("fonte"), regra.ativo if regra else campos.get("ativo"),
+                   campos.get("departamento") or (regra.departamento if regra else ""),
                    (regra.escopo or "A confirmar") if regra else "A confirmar",
                    leitura.get("quantidade_original", dados.get("quantidade")), leitura.get("medida_original", dados.get("medida")),
                    Decimal(r.fator) if r.fator else None, Decimal(r.quantidade) if r.quantidade else None, r.medida,
@@ -203,7 +209,8 @@ def dados_organizados(livro, inventario, itens):
                    campos.get("metodo_estimativa"), r.remetente, r.canal, r.recebido_em,
                    (r.recebido_em - prazo_do_item(item.periodo, inventario.prazo)).days
                    if r.recebido_em and item and not inventario.inferido else None,
-                   dados.get("observacao"), r.aba, r.linha, str(r.lote_id), leitura.get("colunas", {}).get("quantidade"))
+                   campos.get("observacao"), r.aba, r.linha, str(r.lote_id), leitura.get("colunas", {}).get("quantidade"),
+                   str(r.comprovante_atual_id) if r.comprovante_atual_id else None, r.revisao.get("id"))
         for item in itens:
             if item.quantidade_registros == 0:
                 regra = item.regra
@@ -216,7 +223,7 @@ def dados_organizados(livro, inventario, itens):
         "Situação", "Tipo do valor", "Evidência A–E", "Referência do documento", "Tipo de evidência", "Ordem de serviço",
         "Equipamento da OS", "Refrigerante", "kg recuperados", "Método da estimativa", "Enviado por", "Canal",
         "Recebido em", "Dias em relação ao prazo", "Observação do cliente", "Aba original", "Linha original", "Lote",
-        "Coluna da quantidade",
+        "Coluna da quantidade", "Chave do comprovante", "ID informado na revisão",
     ], linhas())
 
 
@@ -260,7 +267,8 @@ def completude(livro, inventario, itens):
 def historico(livro, inventario):
     def linhas():
         for lote in inventario.lotes.defer("original").select_related("usuario").order_by("versao"):
-            yield ("Importação", lote.versao, str(lote.id), lote.criado_em.isoformat(), lote.usuario.username,
+            yield ("Revisão" if lote.tipo == Lote.Tipo.REVISAO_WEB else "Importação",
+                   lote.versao, str(lote.id), lote.criado_em.isoformat(), lote.usuario.username,
                    lote.get_tipo_display(), f"{lote.nome} · {lote.linhas} linha(s)",
                    None, None, lote.sha256)
         decisoes = Decisao.objects.filter(lote__inventario=inventario).select_related("lote__usuario").defer("lote__original")
@@ -272,6 +280,16 @@ def historico(livro, inventario):
         "Tipo", "Versão", "Chave", "Data e hora", "Autor", "Ação", "Justificativa ou arquivo",
         "Estado anterior", "Estado posterior", "SHA-256 do arquivo",
     ], linhas(), [16, 12, 40, 29, 21, 25, 60, 50, 50, 68])
+
+
+def comprovantes(livro, inventario):
+    documentos = Comprovante.objects.filter(lote__inventario=inventario).select_related("lote__usuario").defer(
+        "conteudo", "lote__original",
+    )
+    planilha(livro, "Comprovantes", [
+        "Comprovante", "Registro", "Arquivo", "SHA-256", "Versão", "Anexado por", "Data e hora",
+    ], ((str(d.id), str(d.registro_id), d.nome, d.sha256, d.lote.versao, d.lote.usuario.username,
+         d.lote.criado_em.isoformat()) for d in documentos.iterator(chunk_size=500)), [40, 40, 36, 68, 12, 23, 29])
 
 
 def dados_originais(livro, inventario):
@@ -352,4 +370,5 @@ def exportar_inventario(inventario, somente_aprovados=False):
     parametros(livro, inventario)
     dados_originais(livro, inventario)
     historico(livro, inventario)
+    comprovantes(livro, inventario)
     return conteudo(livro)

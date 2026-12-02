@@ -26,11 +26,13 @@
     {{ grafico|json_script:"serie-mensal" }}
     <div class="grafico-area" id="grafico-qualidade">
       <canvas aria-hidden="true"></canvas>
-      <table class="sr-only">
-        <caption>Qualidade dos dados por mês</caption>
-        <thead><tr><th>Mês</th><th>Sem bloqueio</th><th>Pendências</th><th>Aguardando</th></tr></thead>
-        <tbody>{% for ponto in grafico %}<tr><th>{{ ponto.mes }}</th><td>{{ ponto.verificados }}</td><td>{{ ponto.pendencias }}</td><td>{{ ponto.aguardando }}</td></tr>{% endfor %}</tbody>
-      </table>
+      <div class="sr-only">
+        <table>
+          <caption>Qualidade dos dados por mês</caption>
+          <thead><tr><th>Mês</th><th>Sem bloqueio</th><th>Pendências</th><th>Aguardando</th></tr></thead>
+          <tbody>{% for ponto in grafico %}<tr><th>{{ ponto.mes }}</th><td>{{ ponto.verificados }}</td><td>{{ ponto.pendencias }}</td><td>{{ ponto.aguardando }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
       <noscript><p>Consulte os totais do mês com os filtros ou na matriz de coleta.</p></noscript>
     </div>
   </section>

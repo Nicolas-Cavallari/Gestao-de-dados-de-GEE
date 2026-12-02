@@ -8,7 +8,7 @@
     {% if item %}<h1>{{ item.regra.fonte }}</h1><p>{{ item.regra.unidade }} · {{ item.periodo|competencia }}{% if item.regra.ativo %} · {{ item.regra.ativo }}{% endif %}</p>
     {% else %}<h1>Registro fora da matriz</h1><p>Confira o cadastro e a linha de origem.</p>{% endif %}
   </div>
-  <div class="acoes"><a class="botao secundario" href="{% url 'painel' inventario.id %}">Voltar ao painel</a>{% if user.administra %}<a class="botao primario" href="{% url 'baixar' inventario.id 'revisao' %}">Baixar modelo de revisão</a>{% endif %}</div>
+  <div class="acoes"><a class="botao secundario" href="{% url 'pendencias' inventario.id %}">Voltar às pendências</a></div>
 </div>
 {% if item %}
 <section class="card item-contexto">
@@ -27,7 +27,16 @@
 <section class="card detalhe-registro">
   <div class="card-head">
     <div><h2>Registro {{ registro.id_original|default:registro.linha }}</h2><p>{{ registro.lote.nome }} · {{ registro.aba }}, linha {{ registro.linha }}{% if registro.campos.leitura.colunas.quantidade %}, coluna {{ registro.campos.leitura.colunas.quantidade }}{% endif %} · versão {{ registro.lote.versao }}</p></div>
-    {% if registro.arquivado %}<span class="badge aguardando">Arquivado</span>{% endif %}
+    <div class="acoes">
+    {% if registro.arquivado %}
+      <span class="badge aguardando">Arquivado</span>
+    {% elif user.administra %}
+      <a class="botao secundario pequeno" href="{% url 'revisar_registro' inventario.id registro.id %}">Editar lançamento</a>
+      {% if item.situacao == "verificado" %}
+        <a class="botao primario pequeno" href="{% url 'revisar_registro' inventario.id registro.id %}?acao=aprovar">Aprovar</a>
+      {% endif %}
+    {% endif %}
+    </div>
   </div>
   <div class="detalhe-valores">
     <div><span>Valor original</span><strong>{% if "quantidade_original" in registro.campos.leitura %}{{ registro.campos.leitura.quantidade_original|numero }} {{ registro.campos.leitura.medida_original|default:"" }}{% else %}{{ registro.campos.dados.quantidade|numero }} {{ registro.campos.dados.medida|default:"" }}{% endif %}</strong></div>
@@ -50,6 +59,12 @@
         {% endif %}
       </dd>
     </div>
+    {% if registro.comprovante_atual_id %}
+    <div>
+      <dt>Comprovante vinculado</dt>
+      <dd>{% if user.administra %}<a class="link-comum" href="{% url 'baixar_comprovante' inventario.id registro.comprovante_atual_id %}">{{ registro.comprovante_atual.nome }}</a>{% else %}Anexado{% endif %}</dd>
+    </div>
+    {% endif %}
     <div><dt>Tipo de valor</dt><dd>{% if registro.tipo_valor == "nao_aplicavel" %}Não se aplica{% else %}{{ registro.tipo_valor|default:"—"|capfirst }}{% endif %}</dd></div>
     {% if dados.ordem_servico %}<div><dt>Ordem de serviço</dt><dd>{{ dados.ordem_servico }}</dd></div>{% endif %}
     {% if dados.equipamento_servico %}<div><dt>Equipamento da OS</dt><dd>{{ dados.equipamento_servico }}</dd></div>{% endif %}
@@ -76,6 +91,9 @@
       <p>{{ achado.descricao }}</p>
       {% if achado.tratamento %}<p class="tratamento">{{ achado.tratamento }}</p>{% endif %}
       {% if achado.acao and not achado.encerrado_em %}<p class="proxima-acao">{{ achado.acao }}</p>{% endif %}
+      {% if user.administra and not achado.encerrado_em and achado.gravidade != "info" %}
+        <a class="link-comum" href="{% url 'revisar_achado' inventario.id achado.id %}">Revisar ocorrência</a>
+      {% endif %}
     </article>
   {% empty %}<p class="tabela-vazia">Nenhuma ocorrência vinculada.</p>{% endfor %}</div>
 </section>
@@ -83,7 +101,21 @@
 <section class="card dados">
   <div class="card-head dados-head"><h2>Histórico de revisão</h2></div>
   <div class="achados-lista">{% for decisao in decisoes %}
-    <article class="achado"><div class="achado-titulo"><h3>{{ decisao.acao|capfirst }}</h3></div><p>{{ decisao.motivo }}</p><small>{% if decisao.automatica %}Sistema{% else %}{{ decisao.lote.usuario.username }}{% endif %} · {{ decisao.lote.criado_em|date:"d/m/Y H:i" }} · versão {{ decisao.lote.versao }}</small></article>
+    <article class="achado">
+      <div class="achado-titulo"><h3>{{ decisao.acao|capfirst }}</h3></div>
+      <p>{{ decisao.motivo }}</p>
+      {% if "quantidade" in decisao.anterior and decisao.anterior.quantidade != decisao.posterior.quantidade %}
+        <p>Valor anterior {{ decisao.anterior.quantidade|numero }} {{ decisao.anterior.medida }} · Atual {{ decisao.posterior.quantidade|numero }} {{ decisao.posterior.medida }}</p>
+      {% endif %}
+      {% if user.administra %}
+        {% for documento in decisao.lote.comprovantes.all %}
+          {% if documento.registro_id == decisao.registro_id %}
+            <p><a class="link-comum" href="{% url 'baixar_comprovante' inventario.id documento.id %}">{{ documento.nome }}</a></p>
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+      <small>{% if decisao.automatica %}Sistema{% else %}{{ decisao.lote.usuario.username }}{% endif %} · {{ decisao.lote.criado_em|date:"d/m/Y H:i" }} · versão {{ decisao.lote.versao }}</small>
+    </article>
   {% endfor %}</div>
 </section>
 {% endif %}
